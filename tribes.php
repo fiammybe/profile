@@ -165,8 +165,8 @@ $profile_tribepost_handler = icms_getModuleHandler('tribepost', basename(dirname
 
 /** Use a naming convention that indicates the source of the content of the variable */
 $clean_op = '';
-if (isset($_GET['op'])) $clean_op = $_GET['op'];
-if (isset($_POST['op'])) $clean_op = $_POST['op'];
+if (isset($_GET['op'])) $clean_op = trim((string)$_GET['op']);
+if (isset($_POST['op'])) $clean_op = trim((string)$_POST['op']);
 $clean_tribes_id = 0;
 if (isset($_GET['tribes_id'])) $clean_tribes_id = (int)$_GET['tribes_id'];
 if (isset($_POST['tribes_id'])) $clean_tribes_id = (int)$_POST['tribes_id'];
@@ -203,6 +203,8 @@ if (in_array($clean_op,$valid_op,true)){
 			edittribes($tribesObj);
 			break;
 		case "addtribeuser":
+			// Verify user is logged in before processing
+			if (!is_object(icms::$user)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
 			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 			$controller = new icms_ipf_Controller($profile_tribeuser_handler);
 			$controller->storeFromDefaultForm(_MD_PROFILE_TRIBEUSER_CREATED, _MD_PROFILE_TRIBEUSER_MODIFIED);
@@ -239,8 +241,10 @@ if (in_array($clean_op,$valid_op,true)){
 			$controller->handleObjectDeletionFromUserSide();
 			break;
 		case "addtribepost":
+			// Verify user is logged in before processing
+			if (!is_object(icms::$user)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
 			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
-			
+
 			$clean_post_id = isset($_POST['post_id']) ? (int)$_POST['post_id'] : 0;
 			$clean_topic_id = isset($_POST['topic_id']) ? (int)$_POST['topic_id'] : 0;
 			$clean_tribes_id = isset($_POST['tribes_id']) ? (int)$_POST['tribes_id'] : 0;
@@ -305,6 +309,8 @@ if (in_array($clean_op,$valid_op,true)){
 			}
 			break;
 		case "addtribes":
+			// Verify user is logged in before processing
+			if (!is_object(icms::$user)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
 			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
 			$controller = new icms_ipf_Controller($profile_tribes_handler);
 			$controller->storeFromDefaultForm(_MD_PROFILE_TRIBES_CREATED, _MD_PROFILE_TRIBES_MODIFIED, $tribesObj->isNew() ? PROFILE_URL.basename(__FILE__) : $tribesObj->getItemLink(true));

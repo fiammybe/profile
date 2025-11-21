@@ -21,5 +21,5 @@ if (!defined("PROFILE_ADMIN_URL"))	define("PROFILE_ADMIN_URL", PROFILE_URL.'admi
 // Include the common language file of the module
 icms_loadLanguageFile(basename(dirname(dirname(__FILE__))), 'common');
 
-// Find if the user is admin of the module and make this info available throughout the module
-$profile_isAdmin = icms_userIsAdmin(PROFILE_DIRNAME);
+// Note: $profile_isAdmin is deprecated. Use icms::$user->isAdmin(icms::$module->getVar('mid')) instead
+// This is kept for backward compatibility but should not be used in new code

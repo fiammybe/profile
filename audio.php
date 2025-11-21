@@ -46,8 +46,8 @@ $profile_audio_handler = icms_getModuleHandler('audio', basename(dirname(__FILE_
 /** Use a naming convention that indicates the source of the content of the variable */
 $clean_op = '';
 
-if (isset($_GET['op'])) $clean_op = $_GET['op'];
-if (isset($_POST['op'])) $clean_op = $_POST['op'];
+if (isset($_GET['op'])) $clean_op = trim((string)$_GET['op']);
+if (isset($_POST['op'])) $clean_op = trim((string)$_POST['op']);
 
 /** Again, use a naming convention that indicates the source of the content of the variable */
 $clean_audio_id = 0;
@@ -75,6 +75,8 @@ if (in_array($clean_op,$valid_op,true)){
 		editaudio($audioObj);
 		break;
 	case "addaudio":
+		// Verify user is logged in before processing
+		if (!is_object(icms::$user)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
 		if (!icms::$security->check()) {
 			redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 		}
@@ -129,7 +131,7 @@ if (in_array($clean_op,$valid_op,true)){
 			'lang_title'       => _MD_PROFILE_AUDIOS_TITLE,
 			'lang_lastupdated' => _MD_PROFILE_AUDIOS_LASTUPDATED,
 			'lang_actions'     => _MD_PROFILE_AUDIOS_ACTIONS,
-			'actions'          => is_object(icms::$user) && ($profile_isAdmin || $real_uid == $uid)
+			'actions'          => is_object(icms::$user) && (icms::$user->isAdmin(icms::$module->getVar('mid')) || $real_uid == $uid)
 		));
 
 		break;

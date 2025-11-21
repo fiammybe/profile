@@ -45,8 +45,8 @@ if (!is_object($thisUser)) {
 	}
 } else {
 	// don't show profile for inactive users
-	if (!is_object($thisUser) || (!$thisUser->isActive() && (!icms::$user || !$profile_isAdmin))) redirect_header(PROFILE_URL, 3, _MD_PROFILE_SELECTNG);
-	if ($thisUser->getVar('level') == -1 && icms::$user && $profile_isAdmin) $icmsTpl->assign('deleted', _MD_PROFILE_DELETED);
+	if (!is_object($thisUser) || (!$thisUser->isActive() && (!icms::$user || !icms::$user->isAdmin(icms::$module->getVar('mid'))))) redirect_header(PROFILE_URL, 3, _MD_PROFILE_SELECTNG);
+	if ($thisUser->getVar('level') == -1 && icms::$user && icms::$user->isAdmin(icms::$module->getVar('mid'))) $icmsTpl->assign('deleted', _MD_PROFILE_DELETED);
 }
 
 $profile_configs_handler = icms_getModuleHandler('configs', basename(dirname(__FILE__)), 'profile');
@@ -56,7 +56,7 @@ if (icms::$module->config['profile_social']) {
 	$configs = $profile_configs_handler->getObjects(new icms_db_criteria_Compo(new icms_db_criteria_Item('config_uid', (int)$uid)));
 	if (is_object(icms::$user) && icms::$user->getVar('uid') == $uid && $profile_current_page != 'configs.php' && count($configs) <= 0)
 		redirect_header(PROFILE_URL.'configs.php', 3, _MD_PROFILE_MAKE_CONFIG_FIRST);
-	if (is_object(icms::$user) && $profile_isAdmin && count($configs) == 1 && $configs[0]->getVar('suspension') == 1 && $configs[0]->getVar('status') == 1)
+	if (is_object(icms::$user) && icms::$user->isAdmin(icms::$module->getVar('mid')) && count($configs) == 1 && $configs[0]->getVar('suspension') == 1 && $configs[0]->getVar('status') == 1)
 		$icmsTpl->assign('suspended', sprintf(_MD_PROFILE_SUSPENDED, $configs[0]->getVar('end_suspension')));
 	unset($configs);
 }
@@ -113,7 +113,7 @@ if (icms::$module->config['profile_social']) {
 		'lang_tribes'  => _MD_PROFILE_TRIBES,
 		'isOwner'      => $isOwner,
 		'isAnonym'     => !is_object(icms::$user),
-		'isAdmin'      => $profile_isAdmin,
+		'isAdmin'      => is_object(icms::$user) ? icms::$user->isAdmin(icms::$module->getVar('mid')) : false,
 		'uid'          => $uid));
 }
 

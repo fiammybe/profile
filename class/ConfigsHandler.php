@@ -102,17 +102,20 @@ class mod_profile_ConfigsHandler extends icms_ipf_Handler {
 	 * @return bool
 	 */
 	public function userCanAccessSection($item, $uid){
-		global $profile_isAdmin;
+		// Check if current user is admin - admins can access everything
+		if (is_object(icms::$user) && icms::$user->isAdmin(icms::$module->getVar('mid'))) return true;
 
-		if ($profile_isAdmin) return true;
 		$module = icms::handler("icms_module")->getByDirname(basename(dirname(dirname(__FILE__))), TRUE);
 		if (!$module->config["profile_social"]) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
 
 		$configsObj = $this->getConfigPerUser($uid);
 		if (is_object($configsObj)) {
 			$status = $configsObj->getVar($item, 'e');
-			if ($profile_isAdmin) return true;
+
+			// Owner can always access their own section
 			if (is_object(icms::$user) && icms::$user->getVar('uid') == $uid) return true;
+
+			// Check privacy settings
 			if ($status == PROFILE_CONFIG_STATUS_EVERYBODY) return true;
 			if ($status == PROFILE_CONFIG_STATUS_MEMBERS && is_object(icms::$user)) return true;
 			if ($status == PROFILE_CONFIG_STATUS_FRIENDS && is_object(icms::$user) && icms::$user->getVar('uid') != $uid) {
