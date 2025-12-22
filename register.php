@@ -93,7 +93,7 @@ switch ($op) {
 				$_SESSION['profile']['user_avatar'] = 'blank.gif';
 				$_SESSION['profile']['uorder'] = $icmsConfig['com_order'];
 				$_SESSION['profile']['umode'] = $icmsConfig['com_mode'];
-				$_SESSION['profile']['actkey'] = substr(icms_core_Password::createSalt(8), 0, 8);
+				$_SESSION['profile']['actkey'] = bin2hex(random_bytes(16)); // Generate a cryptographically secure 32-character token
 			}
 		}
 		// Set vars

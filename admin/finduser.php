@@ -25,11 +25,22 @@ switch ($op) {
 		include_once ICMS_ROOT_PATH."/modules/".PROFILE_DIRNAME."/class/smartuser.php";
  		$fields = $profile_smartuser_handler->getFields();
 		$criteria = new icms_db_criteria_Compo();
-		if ($_REQUEST['uname'] != '') $criteria->add(new icms_db_criteria_Item('uname', '%'.$_REQUEST['uname'].'%', 'LIKE'));
-		if ($_REQUEST['email'] != '') $criteria->add(new icms_db_criteria_Item('email', '%'.$_REQUEST['email'].'%', 'LIKE'));
+		
+		// Fix: Sanitize input to prevent SQL injection
+		if (isset($_REQUEST['uname']) && $_REQUEST['uname'] != '') {
+			$uname = icms_core_DataFilter::addSlashes(trim($_REQUEST['uname']));
+			$criteria->add(new icms_db_criteria_Item('uname', '%'.$uname.'%', 'LIKE'));
+		}
+		if (isset($_REQUEST['email']) && $_REQUEST['email'] != '') {
+			$email = icms_core_DataFilter::addSlashes(trim($_REQUEST['email']));
+			$criteria->add(new icms_db_criteria_Item('email', '%'.$email.'%', 'LIKE'));
+		}
 
 		foreach ($fields as $key =>$field){
-    		if (isset($_REQUEST[$key]) && $_REQUEST[$key] != '') $criteria->add(new icms_db_criteria_Item($key, '%'.$_REQUEST[$key].'%', 'LIKE'));
+    		if (isset($_REQUEST[$key]) && $_REQUEST[$key] != '') {
+				$value = icms_core_DataFilter::addSlashes(trim($_REQUEST[$key]));
+				$criteria->add(new icms_db_criteria_Item($key, '%'.$value.'%', 'LIKE'));
+			}
     	}
 
 		icms_cp_header();
@@ -53,9 +64,16 @@ switch ($op) {
 
 		break;
 	case 'with_selected_actions':
-		if ($_POST["selected_action"] == 'export_sel') {
+		if (isset($_POST["selected_action"]) && $_POST["selected_action"] == 'export_sel') {
 			$criteria = new icms_db_criteria_Compo();
-			$criteria->add(new icms_db_criteria_Item('uid', '('.implode(', ', $_POST['selected_icms_persistableobjects']).')', 'IN'));
+			// Fix: Validate and sanitize UIDs array
+			if (isset($_POST['selected_icms_persistableobjects']) && is_array($_POST['selected_icms_persistableobjects'])) {
+				$uids = array_map('intval', $_POST['selected_icms_persistableobjects']);
+				$uids = array_filter($uids, function($uid) { return $uid > 0; });
+				if (!empty($uids)) {
+					$criteria->add(new icms_db_criteria_Item('uid', '('.implode(', ', $uids).')', 'IN'));
+				}
+			}
 
 			$fields = $profile_smartuser_handler->getFields();
 
