@@ -54,12 +54,68 @@ switch ($op) {
 			foreach (array_keys($fields) as $i) {
 				$fieldname = $fields[$i]->getVar('field_name');
 				if (isset($_POST[$fieldname])) {
-					if ($fields[$i]->getVar('field_type') == 'date' || $fields[$i]->getVar('field_type') == 'longdate') {
-						$_SESSION['profile'][$fieldname] = trim(strtotime($_POST[$fieldname]));
-					} elseif($fields[$i]->getVar('field_type') == 'datetime') {
-						$_SESSION['profile'][$fieldname] = trim(strtotime($_POST[$fieldname]['date']) + $_POST[$fieldname]['time']);
-					} else {
-						$_SESSION['profile'][$fieldname] = trim($_POST[$fieldname]);
+					// Fix: Validate input exists and is appropriate type before processing
+					$value = $_POST[$fieldname];
+					
+					// Skip if value is null or empty for non-required fields
+					if ($value === null || (is_string($value) && trim($value) === '' && $fields[$i]->getVar('field_required') != 1)) {
+						continue;
+					}
+					
+					switch ($fields[$i]->getVar('field_type')) {
+						case 'date':
+						case 'longdate':
+							if (is_string($value)) {
+								$timestamp = strtotime($value);
+								if ($timestamp !== false) {
+									$_SESSION['profile'][$fieldname] = $timestamp;
+								}
+							}
+							break;
+						case 'datetime':
+							if (isset($value['date']) && isset($value['time'])) {
+								$timestamp = strtotime($value['date']);
+								// Fix: Validate time value is valid integer
+								$time = filter_var($value['time'], FILTER_VALIDATE_INT);
+								if ($timestamp !== false && $time !== false && $time >= 0 && $time < 86400) {
+									$_SESSION['profile'][$fieldname] = $timestamp + $time;
+								}
+							}
+							break;
+						case 'email':
+							if (is_string($value) && filter_var($value, FILTER_VALIDATE_EMAIL)) {
+								$_SESSION['profile'][$fieldname] = trim($value);
+							}
+							break;
+						case 'url':
+							if (is_string($value) && filter_var($value, FILTER_VALIDATE_URL)) {
+								$_SESSION['profile'][$fieldname] = trim($value);
+							}
+							break;
+						case 'textbox':
+						case 'textarea':
+						case 'dhtml':
+							if (is_string($value)) {
+								$_SESSION['profile'][$fieldname] = icms_core_DataFilter::checkVar($value, 'text', 'input');
+							}
+							break;
+						case 'checkbox':
+						case 'select_multi':
+						case 'group_multi':
+							if (is_array($value)) {
+								$_SESSION['profile'][$fieldname] = array_map('intval', $value);
+							}
+							break;
+						case 'yesno':
+						case 'select':
+						case 'radio':
+							$_SESSION['profile'][$fieldname] = intval($value);
+							break;
+						default:
+							// For other types, sanitize as text
+							if (is_string($value)) {
+								$_SESSION['profile'][$fieldname] = icms_core_DataFilter::checkVar($value, 'text', 'input');
+							}
 					}
 				}
 			}
@@ -93,7 +149,7 @@ switch ($op) {
 				$_SESSION['profile']['user_avatar'] = 'blank.gif';
 				$_SESSION['profile']['uorder'] = $icmsConfig['com_order'];
 				$_SESSION['profile']['umode'] = $icmsConfig['com_mode'];
-				$_SESSION['profile']['actkey'] = substr(icms_core_Password::createSalt(8), 0, 8);
+				$_SESSION['profile']['actkey'] = bin2hex(random_bytes(16)); // Generate a cryptographically secure 32-character token
 			}
 		}
 		// Set vars
@@ -114,6 +170,9 @@ switch ($op) {
 					$stop .= implode('<br />', $newuser->getErrors());
 					$icmsTpl->assign('stop', $stop);
 				} else {
+					// Fix: Regenerate session ID after user registration for security
+					session_regenerate_id(true);
+					
 					$_SESSION['profile']['uid'] = $newuser->getVar('uid');
 					$profile->setVar('profileid', $newuser->getVar('uid'));
 					$profile_handler->insert($profile);

@@ -195,16 +195,31 @@ switch ($op) {
 						$oldavatar = icms::$user->getVar('user_avatar');
 						if (!empty($oldavatar) && $oldavatar != 'blank.gif' && !preg_match("/^savt/", strtolower($oldavatar))) {
 							$avatars = $avt_handler->getObjects(new icms_db_criteria_Item('avatar_file', $oldavatar));
-							$avt_handler->delete($avatars[0]);
-							$oldavatar_path = str_replace("\\", "/", realpath(ICMS_UPLOAD_PATH.'/'.$oldavatar));
-							if (0 === strpos($oldavatar_path, ICMS_UPLOAD_PATH) && is_file($oldavatar_path)) {
+							if (isset($avatars[0]) && is_object($avatars[0])) {
+								$avt_handler->delete($avatars[0]);
+							}
+							// Fix: Improve path traversal protection
+							$oldavatar = basename($oldavatar); // Strip any path components
+							$oldavatar_path = realpath(ICMS_UPLOAD_PATH.'/'.$oldavatar);
+							$upload_path = realpath(ICMS_UPLOAD_PATH);
+							if ($oldavatar_path !== false && 
+								$upload_path !== false && 
+								strpos($oldavatar_path, $upload_path) === 0 && 
+								is_file($oldavatar_path)) {
 								unlink($oldavatar_path);
 							}
 						}
-						$sql = sprintf("UPDATE %s SET user_avatar = %s WHERE uid = %u", icms::$xoopsDB->prefix('users'), icms::$xoopsDB->quoteString($uploader->getSavedFileName()), icms::$user->getVar('uid'));
-						icms::$xoopsDB->query($sql);
-						$avt_handler->addUser($avatar->getVar('avatar_id'), icms::$user->getVar('uid'));
-						redirect_header('userinfo.php?t='.time().'&amp;uid='.icms::$user->getVar('uid'),0, _MD_PROFILE_PROFUPDATED);
+						// Fix: Use ORM instead of raw SQL to prevent SQL injection
+						$currentUser = icms::handler('icms_member')->getUser(icms::$user->getVar('uid'));
+						$currentUser->setVar('user_avatar', $uploader->getSavedFileName());
+						if (icms::handler('icms_member')->insertUser($currentUser)) {
+							$avt_handler->addUser($avatar->getVar('avatar_id'), icms::$user->getVar('uid'));
+							redirect_header('userinfo.php?t='.time().'&amp;uid='.icms::$user->getVar('uid'),0, _MD_PROFILE_PROFUPDATED);
+						} else {
+							// Handle error
+							include ICMS_ROOT_PATH.'/header.php';
+							echo _MD_PROFILE_ERRORDURINGSAVE;
+						}
 					}
 				}
 			}
@@ -226,10 +241,15 @@ switch ($op) {
 		}
 		$user_avatar = '';
 		if (!empty($_POST['user_avatar'])) {
-			$user_avatar = trim($_POST['user_avatar']);
+			$user_avatar = basename(trim($_POST['user_avatar'])); // Strip path components
 		}
-		$user_avatarpath = str_replace("\\", "/", realpath(ICMS_UPLOAD_PATH.'/'.$user_avatar));
-		if (0 === strpos($user_avatarpath, ICMS_UPLOAD_PATH) && is_file($user_avatarpath)) {
+		// Fix: Improve path traversal protection
+		$user_avatarpath = realpath(ICMS_UPLOAD_PATH.'/'.$user_avatar);
+		$upload_path = realpath(ICMS_UPLOAD_PATH);
+		if ($user_avatarpath !== false && 
+			$upload_path !== false && 
+			strpos($user_avatarpath, $upload_path) === 0 && 
+			is_file($user_avatarpath)) {
 			$oldavatar = icms::$user->getVar('user_avatar');
 			icms::$user->setVar('user_avatar', $user_avatar);
 			if (!icms::handler('icms_member')->insertUser(icms::$user)) {
@@ -241,11 +261,18 @@ switch ($op) {
 			$avt_handler = icms::handler('icms_data_avatar');
 			if ($oldavatar && $oldavatar != 'blank.gif' && !preg_match("/^savt/", strtolower($oldavatar))) {
 				$avatars = $avt_handler->getObjects(new icms_db_criteria_Item('avatar_file', $oldavatar));
-				if (is_object($avatars[0])) {
+				// Fix: Check if array is not empty before accessing first element
+				if (!empty($avatars) && is_object($avatars[0])) {
 					$avt_handler->delete($avatars[0]);
 				}
-				$oldavatar_path = str_replace("\\", "/", realpath(ICMS_UPLOAD_PATH.'/'.$oldavatar));
-				if (0 === strpos($oldavatar_path, ICMS_UPLOAD_PATH) && is_file($oldavatar_path)) {
+				// Fix: Improve path traversal protection
+				$oldavatar = basename($oldavatar); // Strip any path components
+				$oldavatar_path = realpath(ICMS_UPLOAD_PATH.'/'.$oldavatar);
+				$upload_path = realpath(ICMS_UPLOAD_PATH);
+				if ($oldavatar_path !== false && 
+					$upload_path !== false && 
+					strpos($oldavatar_path, $upload_path) === 0 && 
+					is_file($oldavatar_path)) {
 					unlink($oldavatar_path);
 				}
 			}

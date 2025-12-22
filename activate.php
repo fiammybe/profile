@@ -29,6 +29,9 @@ if (isset($_REQUEST['op']) && $_REQUEST['op'] == "actv") {
 	if ($thisuser->getVar('level') > 0 ) redirect_header(ICMS_URL.'/modules/'.basename(dirname(__FILE__)).'/index.php', 3, _MD_PROFILE_ACONTACT);
 
 	if (false != $member_handler->activateUser($thisuser)) {
+		// Fix: Regenerate session ID after privilege escalation
+		session_regenerate_id(true);
+		
 		if (icms::$module->config['activation_type'] == 2) {
 			$icmsMailer = new icms_messaging_Handler();
 			$icmsMailer->useMail();
@@ -43,9 +46,9 @@ if (isset($_REQUEST['op']) && $_REQUEST['op'] == "actv") {
 			$icmsMailer->setSubject(sprintf(_MD_PROFILE_YOURACCOUNT, $icmsConfig['sitename']));
 
 			if (!$icmsMailer->send()) {
-				printf(_MD_PROFILE_ACTVMAILNG, $thisuser->getVar('uname'));
+				printf(_MD_PROFILE_ACTVMAILNG, htmlspecialchars($thisuser->getVar('uname'), ENT_QUOTES, 'UTF-8'));
 			} else {
-				printf(_MD_PROFILE_ACTVMAILOK, $thisuser->getVar('uname'));
+				printf(_MD_PROFILE_ACTVMAILOK, htmlspecialchars($thisuser->getVar('uname'), ENT_QUOTES, 'UTF-8'));
 			}
 		} else {
 			redirect_header(ICMS_URL.'/user.php', 3, _MD_PROFILE_ACTLOGIN);

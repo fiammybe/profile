@@ -342,19 +342,26 @@ switch ($op) {
             $searchvars[] = 'uname';
         }
 
-        if ($_REQUEST['sortby'] == "name") {
-            $criteria->setSort("name");
+        // Fix: Validate sortby parameter to prevent SQL injection
+        $allowed_sort_fields = array('name', 'email', 'uname');
+        $sortby = isset($_REQUEST['sortby']) ? trim($_REQUEST['sortby']) : 'uname';
+        
+        if (in_array($sortby, $allowed_sort_fields, true)) {
+            $criteria->setSort($sortby);
+        } elseif (isset($fields[$sortby]) && ctype_alnum(str_replace('_', '', $sortby))) {
+            // Additional validation for field names - must be alphanumeric with underscores only
+            $fieldname = $fields[$sortby]->getVar('field_name');
+            // Extra paranoid check - ensure field name is safe
+            if (preg_match('/^[a-zA-Z0-9_]+$/', $fieldname)) {
+                $criteria->setSort($fieldname);
+            } else {
+                $criteria->setSort('uname'); // Default safe sort
+            }
+        } else {
+            $criteria->setSort('uname'); // Default safe sort
         }
-        elseif ($_REQUEST['sortby'] == "email") {
-            $criteria->setSort("email");
-        }
-        elseif ($_REQUEST['sortby'] == "uname") {
-            $criteria->setSort("uname");
-        }
-        elseif (isset($fields[$_REQUEST['sortby']])) {
-            $criteria->setSort($fields[$_REQUEST['sortby']]->getVar('field_name'));
-        }
-        $order = $_REQUEST['order'] == 0 ? "ASC" : "DESC";
+        
+        $order = isset($_REQUEST['order']) && $_REQUEST['order'] == 1 ? "DESC" : "ASC";
         $criteria->setOrder($order);
 
         $limit = isset($_REQUEST['limit']) && (int)$_REQUEST['limit'] > 0 ? (int)$_REQUEST['limit'] : 20;
