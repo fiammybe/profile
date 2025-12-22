@@ -261,7 +261,8 @@ switch ($op) {
 			$avt_handler = icms::handler('icms_data_avatar');
 			if ($oldavatar && $oldavatar != 'blank.gif' && !preg_match("/^savt/", strtolower($oldavatar))) {
 				$avatars = $avt_handler->getObjects(new icms_db_criteria_Item('avatar_file', $oldavatar));
-				if (isset($avatars[0]) && is_object($avatars[0])) {
+				// Fix: Check if array is not empty before accessing first element
+				if (!empty($avatars) && is_object($avatars[0])) {
 					$avt_handler->delete($avatars[0]);
 				}
 				// Fix: Improve path traversal protection

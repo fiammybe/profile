@@ -54,40 +54,50 @@ switch ($op) {
 			foreach (array_keys($fields) as $i) {
 				$fieldname = $fields[$i]->getVar('field_name');
 				if (isset($_POST[$fieldname])) {
-					// Fix: Add type-specific validation
+					// Fix: Validate input exists and is appropriate type before processing
 					$value = $_POST[$fieldname];
+					
+					// Skip if value is null or empty for non-required fields
+					if ($value === null || (is_string($value) && trim($value) === '' && $fields[$i]->getVar('field_required') != 1)) {
+						continue;
+					}
 					
 					switch ($fields[$i]->getVar('field_type')) {
 						case 'date':
 						case 'longdate':
-							$timestamp = strtotime($value);
-							if ($timestamp !== false) {
-								$_SESSION['profile'][$fieldname] = $timestamp;
+							if (is_string($value)) {
+								$timestamp = strtotime($value);
+								if ($timestamp !== false) {
+									$_SESSION['profile'][$fieldname] = $timestamp;
+								}
 							}
 							break;
 						case 'datetime':
 							if (isset($value['date']) && isset($value['time'])) {
 								$timestamp = strtotime($value['date']);
-								$time = intval($value['time']);
-								if ($timestamp !== false) {
+								// Fix: Validate time value is valid integer
+								$time = filter_var($value['time'], FILTER_VALIDATE_INT);
+								if ($timestamp !== false && $time !== false && $time >= 0 && $time < 86400) {
 									$_SESSION['profile'][$fieldname] = $timestamp + $time;
 								}
 							}
 							break;
 						case 'email':
-							if (filter_var($value, FILTER_VALIDATE_EMAIL)) {
+							if (is_string($value) && filter_var($value, FILTER_VALIDATE_EMAIL)) {
 								$_SESSION['profile'][$fieldname] = trim($value);
 							}
 							break;
 						case 'url':
-							if (filter_var($value, FILTER_VALIDATE_URL)) {
+							if (is_string($value) && filter_var($value, FILTER_VALIDATE_URL)) {
 								$_SESSION['profile'][$fieldname] = trim($value);
 							}
 							break;
 						case 'textbox':
 						case 'textarea':
 						case 'dhtml':
-							$_SESSION['profile'][$fieldname] = icms_core_DataFilter::checkVar($value, 'text', 'input');
+							if (is_string($value)) {
+								$_SESSION['profile'][$fieldname] = icms_core_DataFilter::checkVar($value, 'text', 'input');
+							}
 							break;
 						case 'checkbox':
 						case 'select_multi':

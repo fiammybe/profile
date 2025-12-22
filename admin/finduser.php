@@ -66,10 +66,12 @@ switch ($op) {
 	case 'with_selected_actions':
 		if (isset($_POST["selected_action"]) && $_POST["selected_action"] == 'export_sel') {
 			$criteria = new icms_db_criteria_Compo();
-			// Fix: Validate and sanitize UIDs array
+			// Fix: Validate and sanitize UIDs array - filters out invalid/zero UIDs for security
 			if (isset($_POST['selected_icms_persistableobjects']) && is_array($_POST['selected_icms_persistableobjects'])) {
 				$uids = array_map('intval', $_POST['selected_icms_persistableobjects']);
-				$uids = array_filter($uids, function($uid) { return $uid > 0; });
+				$uids = array_filter($uids, function($uid) { 
+					return $uid > 0; // Filter out zero or negative UIDs
+				});
 				if (!empty($uids)) {
 					$criteria->add(new icms_db_criteria_Item('uid', '('.implode(', ', $uids).')', 'IN'));
 				}
