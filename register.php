@@ -54,12 +54,58 @@ switch ($op) {
 			foreach (array_keys($fields) as $i) {
 				$fieldname = $fields[$i]->getVar('field_name');
 				if (isset($_POST[$fieldname])) {
-					if ($fields[$i]->getVar('field_type') == 'date' || $fields[$i]->getVar('field_type') == 'longdate') {
-						$_SESSION['profile'][$fieldname] = trim(strtotime($_POST[$fieldname]));
-					} elseif($fields[$i]->getVar('field_type') == 'datetime') {
-						$_SESSION['profile'][$fieldname] = trim(strtotime($_POST[$fieldname]['date']) + $_POST[$fieldname]['time']);
-					} else {
-						$_SESSION['profile'][$fieldname] = trim($_POST[$fieldname]);
+					// Fix: Add type-specific validation
+					$value = $_POST[$fieldname];
+					
+					switch ($fields[$i]->getVar('field_type')) {
+						case 'date':
+						case 'longdate':
+							$timestamp = strtotime($value);
+							if ($timestamp !== false) {
+								$_SESSION['profile'][$fieldname] = $timestamp;
+							}
+							break;
+						case 'datetime':
+							if (isset($value['date']) && isset($value['time'])) {
+								$timestamp = strtotime($value['date']);
+								$time = intval($value['time']);
+								if ($timestamp !== false) {
+									$_SESSION['profile'][$fieldname] = $timestamp + $time;
+								}
+							}
+							break;
+						case 'email':
+							if (filter_var($value, FILTER_VALIDATE_EMAIL)) {
+								$_SESSION['profile'][$fieldname] = trim($value);
+							}
+							break;
+						case 'url':
+							if (filter_var($value, FILTER_VALIDATE_URL)) {
+								$_SESSION['profile'][$fieldname] = trim($value);
+							}
+							break;
+						case 'textbox':
+						case 'textarea':
+						case 'dhtml':
+							$_SESSION['profile'][$fieldname] = icms_core_DataFilter::checkVar($value, 'text', 'input');
+							break;
+						case 'checkbox':
+						case 'select_multi':
+						case 'group_multi':
+							if (is_array($value)) {
+								$_SESSION['profile'][$fieldname] = array_map('intval', $value);
+							}
+							break;
+						case 'yesno':
+						case 'select':
+						case 'radio':
+							$_SESSION['profile'][$fieldname] = intval($value);
+							break;
+						default:
+							// For other types, sanitize as text
+							if (is_string($value)) {
+								$_SESSION['profile'][$fieldname] = icms_core_DataFilter::checkVar($value, 'text', 'input');
+							}
 					}
 				}
 			}
@@ -114,6 +160,9 @@ switch ($op) {
 					$stop .= implode('<br />', $newuser->getErrors());
 					$icmsTpl->assign('stop', $stop);
 				} else {
+					// Fix: Regenerate session ID after user registration for security
+					session_regenerate_id(true);
+					
 					$_SESSION['profile']['uid'] = $newuser->getVar('uid');
 					$profile->setVar('profileid', $newuser->getVar('uid'));
 					$profile_handler->insert($profile);
