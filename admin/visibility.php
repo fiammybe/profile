@@ -16,18 +16,34 @@
 include 'admin_header.php';
 icms_cp_header();
 
+// Generate CSRF token for this page
+$security = icms::$security;
+$token = $security->createToken(600); // 10 minutes validity
+echo '<input type="hidden" name="ICMS_TOKEN" value="' . htmlspecialchars($token) . '" />';
+
 icms::$module->displayAdminMenu(4, _MI_PROFILE_VISIBILITY);
 $op = isset($_REQUEST['op']) ? trim($_REQUEST['op']) : "visibility";
 
 $visibility_handler = icms_getmodulehandler('visibility', basename(dirname(dirname(__FILE__))), 'profile');
 
 if (isset($_REQUEST['submit'])) {
+    $security->checkReferer(1);
+    if (!$security->validateToken(true, false)) {
+        redirect_header('visibility.php', 3, _AM_PROFILE_FIELDNOTVISIBLE);
+    }
     $visibility = $visibility_handler->create();
     $visibility->setVar('fieldid', (int)$_REQUEST['fieldid']);
     $visibility->setVar('user_group', (int)$_REQUEST['ug']);
     $visibility->setVar('profile_group', (int)$_REQUEST['pg']);
     $visibility_handler->insert($visibility);
 } elseif ($op == "del") {
+    $security->checkReferer(1);
+    if (!isset($_SERVER['REQUEST_METHOD']) || $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        redirect_header('visibility.php', 3, _AM_PROFILE_FIELDNOTVISIBLE);
+    }
+    if (!$security->validateToken(true, false)) {
+        redirect_header('visibility.php', 3, _AM_PROFILE_FIELDNOTVISIBLE);
+    }
     $visibility = $visibility_handler->get(array((int)$_REQUEST['fieldid'], (int)$_REQUEST['ug'], (int)$_REQUEST['pg']));
     $visibility_handler->delete($visibility, true);
 }

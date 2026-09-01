@@ -14,7 +14,10 @@
     <td>
       <{if isset($visibilities[$fieldid])}>
       <{foreach item=visibility from=$visibilities[$fieldid]}>
-      <a href="visibility.php?op=del&amp;fieldid=<{$fieldid}>&amp;ug=<{$visibility.user_group}>&amp;pg=<{$visibility.profile_group}>" title="<{$smarty.const._DELETE}>"><img src="<{$icms_url}>/images/delete.gif" alt="<{$smarty.const._DELETE}>" width="14" height="14" /></a>
+      <form method="post" action="<{$icms_url}>\visibility.php?op=del&amp;fieldid=<{$fieldid}>&amp;ug=<{$visibility.user_group}>&amp;pg=<{$visibility.profile_group}>" style="display:inline;">
+        {$token}
+        <img src="<{$icms_url}>/images/delete.gif" alt="" title="<{$smarty.const._DELETE}>" width="14" height="14" style="vertical-align:middle; cursor:pointer;" onclick="return confirm('<{$smarty.const._CONFIRM_DELETE_ADMIN_PROFILE_FIELDVISIBLEFOR}> <{$groups[$visibility.user_group]}> <{$smarty.const._AM_PROFILE_FIELDVISIBLEON}> <{$groups[$visibility.profile_group]}><br /><{$smarty.const._CONFIRM_DELETE}');">
+      </form>
       <{$smarty.const._AM_PROFILE_FIELDVISIBLEFOR}> <{$groups[$visibility.user_group]}>
       <{$smarty.const._AM_PROFILE_FIELDVISIBLEON}> <{$groups[$visibility.profile_group]}><br />
       <{/foreach}>
