@@ -18,6 +18,8 @@ if (!defined("PROFILE_ROOT_PATH"))	define("PROFILE_ROOT_PATH", ICMS_ROOT_PATH.'/
 if (!defined("PROFILE_IMAGES_URL"))	define("PROFILE_IMAGES_URL", PROFILE_URL.'images/');
 if (!defined("PROFILE_ADMIN_URL"))	define("PROFILE_ADMIN_URL", PROFILE_URL.'admin/');
 
+include_once ICMS_ROOT_PATH.'/modules/'.PROFILE_DIRNAME.'/include/functions.php';
+
 // Include the common language file of the module
 icms_loadLanguageFile(basename(dirname(dirname(__FILE__))), 'common');
 

@@ -11,6 +11,7 @@
  */
 
 defined("ICMS_ROOT_PATH") or die("ICMS root path not defined");
+include_once dirname(dirname(__FILE__)).'/include/functions.php';
 
 class mod_profile_PicturesHandler extends icms_ipf_Handler {
 	/**
@@ -42,7 +43,7 @@ class mod_profile_PicturesHandler extends icms_ipf_Handler {
 		if ($module->config['images_order']) $criteria->setOrder('DESC');
 
 		if (is_object(icms::$user)) {
-			if (icms::$user->getVar('uid') != $uid_owner && !icms::$user->isAdmin()) {
+			if (icms::$user->getVar('uid') != $uid_owner && !profile_userIsModuleAdmin()) {
 				$criteria->add(new icms_db_criteria_Item('private', 0));
 			}
 		} else {
@@ -83,7 +84,7 @@ class mod_profile_PicturesHandler extends icms_ipf_Handler {
 	private function imageResizer($img, $width=320, $height=240, $path_upload = ICMS_UPLOAD_PATH, $prefix = '') {
 		$prefix = (isset($prefix) && $prefix != '') ? $prefix:time();
 		$path = pathinfo($img);
-		$img = WideImage::load($img);
+		$img = profile_loadImage($img);
 		$img->resizeDown($width, $height)->saveToFile($path_upload.'/'.$prefix.'_'.$path['basename']);
 	}
 
@@ -115,10 +116,10 @@ class mod_profile_PicturesHandler extends icms_ipf_Handler {
 		$picturesObj = $this->get($pictures_id);
 
 		// check if picture exists
-		if ($picturesObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_NOTEDITED);
+		if ($picturesObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_NOTEDITED);
 
 		// the current user must be the owner of this picture, users must be allowed to upload avatars and we check for user posts
-		if (!is_object(icms::$user) || icms::$user->getVar('uid') != $picturesObj->getVar('uid_owner')  || $icmsConfigUser['avatar_allow_upload'] == 0 || icms::$user->getVar('posts') < $icmsConfigUser['avatar_minposts']) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+		if (!is_object(icms::$user) || icms::$user->getVar('uid') != $picturesObj->getVar('uid_owner')  || $icmsConfigUser['avatar_allow_upload'] == 0 || icms::$user->getVar('posts') < $icmsConfigUser['avatar_minposts']) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 		$image = $this->getImagePath().$picturesObj->getVar('url');
 		if (($ext = strrpos($picturesObj->getVar('url'), '.')) !== false) {
@@ -130,7 +131,7 @@ class mod_profile_PicturesHandler extends icms_ipf_Handler {
 		$imageAvatar = ICMS_UPLOAD_PATH.'/'.$avatar;
 
 		// resize picture and store as avatar
-		$imgObj = WideImage::load($image);
+		$imgObj = profile_loadImage($image);
 		$imgObj->resizeDown($icmsConfigUser['avatar_width'], $icmsConfigUser['avatar_height'])->saveToFile($imageAvatar);
 
 		// retrieve the mime type for the avatar
@@ -151,7 +152,7 @@ class mod_profile_PicturesHandler extends icms_ipf_Handler {
 		$avatarObj->setVar('avatar_type', 'C');
 		if(!$avt_handler->insert($avatarObj)) {
 			unlink($imageAvatar);
-			redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_NOTEDITED);
+			redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_NOTEDITED);
 		} else {
 			$oldavatar = icms::$user->getVar('user_avatar');
 			if(!empty($oldavatar) && preg_match("/^cavt/", strtolower($oldavatar))) {
@@ -168,9 +169,9 @@ class mod_profile_PicturesHandler extends icms_ipf_Handler {
 			icms::$user->setVar('user_avatar', $avatar);
 			if (icms::handler('icms_member_user')->insert(icms::$user)) {
 				$avt_handler->addUser($avatarObj->getVar('avatar_id'), (int)icms::$user->getVar('uid'));
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_EDITED);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_EDITED);
 			} else {
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_NOTEDITED);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_NOTEDITED);
 			}
 		}
 	}
@@ -241,13 +242,14 @@ class mod_profile_PicturesHandler extends icms_ipf_Handler {
 	 */
 	protected function afterDelete(&$obj) {
 		$imgPath = $this->getImagePath();
-		$imgUrl = $obj->getVar('url');
+		// never allow a path in the stored file name: only delete files inside the upload directory
+		$imgUrl = basename((string)$obj->getVar('url', 'n'));
 		$module = icms::handler("icms_module")->getByDirname(basename(dirname(dirname(__FILE__))), TRUE);
 
-		if (!empty($imgUrl) && $module->config['physical_delete']) {
-			unlink($imgPath.$imgUrl);
-			unlink($imgPath.'thumb_'.$imgUrl);
-			unlink($imgPath.'resized_'.$imgUrl);
+		if ($imgUrl !== '' && $imgUrl !== '.' && $imgUrl !== '..' && $module->config['physical_delete']) {
+			foreach (array('', 'thumb_', 'resized_') as $prefix) {
+				if (is_file($imgPath.$prefix.$imgUrl)) unlink($imgPath.$prefix.$imgUrl);
+			}
 		}
 
 		return true;

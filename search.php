@@ -16,8 +16,9 @@
  */
 
 include '../../mainfile.php';
+include_once ICMS_ROOT_PATH.'/modules/'.basename(dirname(__FILE__)).'/include/functions.php';
 $modname = basename(dirname(__FILE__));
-if (!icms::$module->config['profile_social']) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+if (!icms::$module->config['profile_social']) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 icms_loadLanguageFile('core', 'user');
 $op = isset($_REQUEST['op']) ? htmlspecialchars($_REQUEST['op']) : 'search';
@@ -369,7 +370,7 @@ switch ($op) {
 
         //Sort information
         if (is_object(icms::$user)) {
-        	$isAdmin = icms::$user->isAdmin();
+        	$isAdmin = profile_userIsModuleAdmin();
         } else {
         	$isAdmin = false;
         }

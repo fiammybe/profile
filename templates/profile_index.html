@@ -13,7 +13,7 @@
 <{includeq file='db:system_common_form.html' form=$profile_friendshipform}>
 <{/if}>
 <{/if}>
-<{if $user_name_header || $isOwner || $allow_profile_general || $allow_profile_contact || $allow_profile_stats || ($allow_profile_usercontributions && $modules|count > 0)}>
+<{if $user_name_header || $isOwner || $allow_profile_general || $allow_profile_contact || $allow_profile_stats || ($allow_profile_usercontributions && $modules)}>
 <div class="profile-profile-group1">
   <{if $user_name_header}>
   <div id="profile-profile-visual" class="outer">
@@ -70,7 +70,7 @@
     <{/foreach}>
   </div>
   <{/foreach}>
-  <{if $allow_profile_usercontributions && $modules|count > 0}>
+  <{if $allow_profile_usercontributions && $modules}>
   <div id="profile-profile-search-results" class="outer">
     <h3 class="profile-profiletitle head"><{$lang_usercontributions}></h3>
     <{foreach item=module from=$modules name="search_results"}>
@@ -103,7 +103,7 @@
     <h3 class="profile-profiletitle head">
       <a href="pictures.php?uid=<{$uid_owner}>"><img src="images/pictures.gif" alt="<{$lang_pictures_goto}>" /><{$lang_photos}></a>
     </h3>
-    <{if $pictures|@count > 0}>
+    <{if $pictures}>
     <{cycle values='even,odd' print=false reset=true advance=false}>
     <table cellspacing="1" cellpadding="0"><tr>
     <{section name=i loop=$pictures}>
@@ -121,14 +121,14 @@
     <h3 class="head">
       <a href="tribes.php?uid=<{$uid_owner}>"><img src="images/tribes.gif" alt="<{$lang_tribes_goto}>" /><{$lang_tribes}></a>
     </h3>
-    <{if $tribes|@count > 0}>
+    <{if $tribes}>
     <ul>
       <{section name=i loop=$tribes}>
       <li><{$tribes[i].itemLink}></li>
       <{/section}>
     </ul>
     <{/if}>
-    <{if $tribes_approvals|@count > 0}>
+    <{if $tribes_approvals}>
     <h3 class="head"><{$lang_approvals}></h3>
     <ul>
       <{section name=i loop=$tribes_approvals}>
@@ -154,7 +154,7 @@
       <{/section}>
     </ul>
     <{/if}>
-    <{if $tribes_invitations|@count > 0}>
+    <{if $tribes_invitations}>
     <h3 class="head"><{$lang_invitations}></h3>
     <ul>
       <{section name=i loop=$tribes_invitations}>
@@ -187,7 +187,7 @@
     <h3 class="head">
       <a href="friendship.php?uid=<{$uid_owner}>"><img src="images/friends.gif" alt="<{$lang_friends_goto}>" /><{$lang_friends}></a>
     </h3>
-    <{if $friends|@count > 0}>
+    <{if $friends}>
     <{cycle values='even,odd' print=false reset=true advance=false}>
     <table cellspacing="1" cellpadding="0"><tr>
     <{section name=i loop=$friends}>
@@ -196,7 +196,7 @@
     <{/section}>
     </tr></table>
     <{/if}>
-    <{if $friends_pending|@count > 0}>
+    <{if $friends_pending}>
     <div class="confirmMsg">
     <h3><{$lang_friends_pending}></h3>
     <ul>
@@ -252,7 +252,7 @@
   <{/if}>
 </div>
 <{/if}>
-<{if $user_name_header || $isOwner || $allow_profile_general || $allow_profile_contact || $allow_profile_stats || ($allow_profile_usercontributions && $modules|count > 0) || $allow_pictures || $allow_audio || $allow_videos || $allow_friendship || $allow_tribes}>
+<{if $user_name_header || $isOwner || $allow_profile_general || $allow_profile_contact || $allow_profile_stats || ($allow_profile_usercontributions && $modules) || $allow_pictures || $allow_audio || $allow_videos || $allow_friendship || $allow_tribes}>
 <br style="clear:both;" />
 <{/if}>
 <{if $module_is_socialmode}>

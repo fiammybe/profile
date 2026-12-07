@@ -12,6 +12,8 @@
 
 defined("ICMS_ROOT_PATH") or die("ICMS root path not defined");
 
+include_once dirname(dirname(__FILE__)).'/include/functions.php';
+
 define('PROFILE_TRIBES_SECURITY_EVERYBODY', 1);
 define('PROFILE_TRIBES_SECURITY_APPROVAL', 2);
 define('PROFILE_TRIBES_SECURITY_INVITATION', 3);
@@ -187,7 +189,7 @@ class mod_profile_TribesHandler extends icms_ipf_Handler {
 		$prefix = (isset($prefix) && $prefix != '') ? $prefix : time();
 		$path = pathinfo($img);
 		if (is_file($path_upload.'/'.$prefix.'_'.$path['basename'])) return;
-		$img = WideImage::load($img);
+		$img = profile_loadImage($img);
 		$img->resizeDown($width, $height)->saveToFile($path_upload.'/'.$prefix.'_'.$path['basename']);
 	}
 
@@ -338,12 +340,13 @@ class mod_profile_TribesHandler extends icms_ipf_Handler {
 	 */
 	protected function afterDelete(&$obj) {
 		$imgPath = $this->getImagePath();
-		$imgUrl = $obj->getVar('tribe_img');
+		// never allow a path in the stored file name: only delete files inside the upload directory
+		$imgUrl = basename((string)$obj->getVar('tribe_img', 'n'));
 
-		if (!empty($imgUrl)) {
-			unlink($imgPath.$imgUrl);
-			unlink($imgPath.'thumb_'.$imgUrl);
-			unlink($imgPath.'resized_'.$imgUrl);
+		if ($imgUrl !== '' && $imgUrl !== '.' && $imgUrl !== '..') {
+			foreach (array('', 'thumb_', 'resized_') as $prefix) {
+				if (is_file($imgPath.$prefix.$imgUrl)) unlink($imgPath.$prefix.$imgUrl);
+			}
 		}
 
 		return true;

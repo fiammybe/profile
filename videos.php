@@ -63,30 +63,40 @@ $videosObj = $profile_videos_handler->get($clean_videos_id);
 $valid_op = array ('mod', 'addvideos', 'del', '');
 
 $isAllowed = $profile_configs_handler->userCanAccessSection('videos', $clean_uid);
-if (!$isAllowed || !icms::$module->config['enable_videos']) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+if (!$isAllowed || !icms::$module->config['enable_videos']) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 $icmsTpl->assign('uid_owner',$uid);
 
 /* Only proceed if the supplied operation is a valid operation */
 if (in_array($clean_op,$valid_op,true)){
 	switch ($clean_op) {
 		case "mod":
-			if ($clean_videos_id > 0 && $videosObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+			if ($clean_videos_id > 0 && $videosObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 			editvideos($videosObj);
 			break;
 		case "addvideos":
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
-			$controller = new icms_ipf_Controller($profile_videos_handler);
-			$controller->storeFromDefaultForm(_MD_PROFILE_VIDEOS_CREATED, _MD_PROFILE_VIDEOS_MODIFIED, PROFILE_URL.basename(__FILE__));
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
+			// the youtube code is used in the embed code of the video
+			$youtube_code = isset($_POST['youtube_code']) ? trim((string)$_POST['youtube_code']) : '';
+			if (!preg_match('/^[A-Za-z0-9_-]{1,32}$/', $youtube_code)) redirect_header(profile_getPreviousPage('videos.php'), 3, _CO_ICMS_SAVE_ERROR);
+			$_POST['youtube_code'] = $youtube_code;
+
+			// ownership is checked by profile_storeUserObject()
+			$_POST['videos_id'] = $clean_videos_id;
+			$forced = array('uid_owner' => $videosObj->isNew() ? $real_uid : (int)$videosObj->getVar('uid_owner', 'e'));
+			if ($videosObj->isNew()) $forced['creation_time'] = time();
+			profile_storeUserObject($profile_videos_handler, array('video_title', 'youtube_code', 'video_desc'), $forced,
+				_MD_PROFILE_VIDEOS_CREATED, _MD_PROFILE_VIDEOS_MODIFIED, PROFILE_URL.basename(__FILE__).'?uid='.$forced['uid_owner']);
 			break;
 		case "del":
 			if (!$videosObj->userCanEditAndDelete()) redirect_header($videosObj->getItemLink(true), 3, _NOPERM);
-			if (isset($_POST['confirm']) && !icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			if (isset($_POST['confirm']) && !icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			$_REQUEST['videos_id'] = $clean_videos_id; // delete the object that was checked
 			$controller = new icms_ipf_Controller($profile_videos_handler);
 			$controller->handleObjectDeletionFromUserSide();
 			break;
 		default:
 			$clean_start = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-			if ($real_uid && $real_uid == $uid) editvideos($videosObj, true);
+			if ($real_uid && $real_uid == $uid) editvideos($videosObj->isNew() || $videosObj->userCanEditAndDelete() ? $videosObj : $profile_videos_handler->get(0), true); // the inline form is only used for own items: a foreign item would redirect to itself endlessly
 
 			if ($clean_uid > 0 || $real_uid > 0) {
 				$uid = ($clean_uid > 0) ? $clean_uid : $real_uid;

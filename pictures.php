@@ -65,7 +65,7 @@ $picturesObj = $profile_pictures_handler->get($clean_pictures_id);
 $valid_op = array ('setavatar', 'delavatar', 'mod', 'addpictures', 'del', '');
 
 $isAllowed = $profile_configs_handler->userCanAccessSection('pictures', $clean_uid);
-if (!$isAllowed || !icms::$module->config['enable_pictures']) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+if (!$isAllowed || !icms::$module->config['enable_pictures']) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 /**
  * Only proceed if the supplied operation is a valid operation
@@ -74,15 +74,15 @@ if (in_array($clean_op,$valid_op,true)){
 	switch ($clean_op) {
 		case "setavatar":
 			if (!icms::$security->check())
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
 
 			$profile_pictures_handler->makeAvatar($clean_pictures_id);
 			break;
 		case "delavatar":
 			if (!icms::$security->check())
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 
-			if ($uid != $real_uid || !is_object(icms::$user)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+			if ($uid != $real_uid || !is_object(icms::$user)) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 			$avt_handler = icms::handler('icms_data_avatar');
 			$oldavatar = icms::$user->getVar('user_avatar');
@@ -99,40 +99,42 @@ if (in_array($clean_op,$valid_op,true)){
 
 			icms::$user->setVar('user_avatar', 'blank.gif');
 			if (icms::handler('icms_member_user')->insert(icms::$user)) {
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_DELETED);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_DELETED);
 			} else {
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_NOTDELETED);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_PICTURES_AVATAR_NOTDELETED);
 			}
 
 			break;
 		case "mod":
 			$picturesObj = $profile_pictures_handler->get($clean_pictures_id);
-			if ($clean_pictures_id > 0 && $picturesObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+			if ($clean_pictures_id > 0 && $picturesObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 			editpictures($picturesObj);
 			break;
 		case "addpictures":
 			if (!icms::$security->check())
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
-
-			// we need to check whether the user has modified the url for an existing picture (NOT ALLOWED!)
-			if (!$picturesObj->isNew() && isset($_POST['url']) && $picturesObj->getVar('url') != $_POST['url'])
-				redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 
 			// check upload limit for this user
 			if ($picturesObj->isNew() && !$profile_pictures_handler->checkUploadLimit())
-				redirect_header(icms_getPreviousPage('index.php'), 3, sprintf(_MD_PROFILE_UPLOADLIMIT, icms::$module->config['nb_pict']));
+				redirect_header(profile_getPreviousPage('index.php'), 3, sprintf(_MD_PROFILE_UPLOADLIMIT, icms::$module->config['nb_pict']));
 
-			$controller = new icms_ipf_Controller($profile_pictures_handler);
-			$controller->storeFromDefaultForm(_MD_PROFILE_PICTURES_CREATED, _MD_PROFILE_PICTURES_MODIFIED, PROFILE_URL.basename(__FILE__)."?uid=".$_POST['uid_owner']);
+			// owner and image of an existing picture can't be changed, ownership is checked by profile_storeUserObject()
+			$_POST['pictures_id'] = $clean_pictures_id;
+			$owner_uid = $picturesObj->isNew() ? $real_uid : (int)$picturesObj->getVar('uid_owner', 'e');
+			$forced = array('uid_owner' => $owner_uid);
+			if ($picturesObj->isNew()) $forced['creation_time'] = time();
+			profile_storeUserObject($profile_pictures_handler, $picturesObj->isNew() ? array('title', 'private', 'url') : array('title', 'private'),
+				$forced, _MD_PROFILE_PICTURES_CREATED, _MD_PROFILE_PICTURES_MODIFIED, PROFILE_URL.basename(__FILE__).'?uid='.$owner_uid);
 			break;
 		case "del":
 			$picturesObj = $profile_pictures_handler->get($clean_pictures_id);
 			if (!$picturesObj->userCanEditAndDelete()) redirect_header($picturesObj->getItemLink(true), 3, _NOPERM);
 			if (isset($_POST['confirm'])) {
 				if (!icms::$security->check()) {
-					redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+					redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 				}
 			}
+			$_REQUEST['pictures_id'] = $clean_pictures_id; // delete the object that was checked
 			$controller = new icms_ipf_Controller($profile_pictures_handler);
 			$controller->handleObjectDeletionFromUserSide();
 			$icmsTpl->assign('profile_category_path', $picturesObj->getVar('title') . ' > ' . _DELETE);
@@ -142,7 +144,8 @@ if (in_array($clean_op,$valid_op,true)){
 			
 			if ($real_uid && $real_uid == $uid){
 				$picturesObj = $profile_pictures_handler->get($clean_pictures_id);
-				editpictures($picturesObj, true);
+				// the inline form is only used for own items: a foreign item would redirect to itself endlessly
+				editpictures($picturesObj->isNew() || $picturesObj->userCanEditAndDelete() ? $picturesObj : $profile_pictures_handler->get(0), true);
 			}
 			if ($clean_uid > 0 || $real_uid > 0) {
 				$uid = ($clean_uid > 0) ? $clean_uid : $real_uid;

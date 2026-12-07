@@ -49,7 +49,7 @@ function b_profile_friends_edit($options) {
 function sortFriendsArray($a, $b) {
 	$a = strtolower($a['sort']);
 	$b = strtolower($b['sort']);
-	return ($a == $b) ? 0 : ($a < $b) ? -1 : +1;
+	return $a <=> $b;
 }
 
 function b_profile_usermenu_show($options) {

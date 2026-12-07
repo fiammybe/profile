@@ -11,6 +11,7 @@
  */
 
 defined("ICMS_ROOT_PATH") or die("ICMS root path not defined");
+include_once dirname(dirname(__FILE__)).'/include/functions.php';
 
 // Config status definitions
 define('PROFILE_CONFIG_STATUS_EVERYBODY', 1);
@@ -106,7 +107,7 @@ class mod_profile_ConfigsHandler extends icms_ipf_Handler {
 
 		if ($profile_isAdmin) return true;
 		$module = icms::handler("icms_module")->getByDirname(basename(dirname(dirname(__FILE__))), TRUE);
-		if (!$module->config["profile_social"]) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+		if (!$module->config["profile_social"]) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 		$configsObj = $this->getConfigPerUser($uid);
 		if (is_object($configsObj)) {

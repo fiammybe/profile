@@ -54,13 +54,13 @@
       <strong><{$lang_creation_time}>:</strong> <{$profile_tribe.creation_time_short}>,
       <strong><{$lang_topics}>:</strong> <{$profile_tribe_topics_count}>,
       <strong><{$lang_views}>:</strong> <{$profile_tribe.counter}>,
-      <strong><{$lang_members}>:</strong> <{$profile_tribe_members|@count}>
+      <strong><{$lang_members}>:</strong> <{if $profile_tribe_members}><{$profile_tribe_members|@count}><{else}>0<{/if}>
     </p>
     <div class="clear"></div>
   </div>
 </div>
 <{/if}>
-<{if $showContent && $profile_tribe_topics|@count > 0}>
+<{if $showContent && $profile_tribe_topics}>
 <div id="profile-tribes-discussions" class="outer">
   <table width="100%" cellspacing="1" cellpadding="4">
 	<tbody>
@@ -90,7 +90,7 @@
   </table>
 </div>
 <{/if}>
-<{if $showContent && $profile_tribe_posts|@count > 0}>
+<{if $showContent && $profile_tribe_posts}>
 <div id="profile-tribes-discussions" class="outer">
   <h2 class="head"><{$lang_discussions}> - <{$profile_tribe_topic.title}><{if $profile_tribe_topic.closed}> (<{$lang_closed}>)<{/if}></h2>
   <table width="100%" cellspacing="1" cellpadding="4">
@@ -140,7 +140,7 @@
 <{includeq file='db:system_common_form.html' form=$profile_addpostform}>
 <{/if}>
 <{/if}>
-<{if $showContent && $profile_tribe_members|@count > 0 && !$profile_tribe_posts}>
+<{if $showContent && $profile_tribe_members && !$profile_tribe_posts}>
 <div id="profile-tribes-members" class="outer">
   <h2 class="head"><{$lang_members}></h2>
   <{foreach name=members item=member from=$profile_tribe_members}>

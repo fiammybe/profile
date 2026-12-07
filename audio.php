@@ -62,7 +62,7 @@ $audioObj = $profile_audio_handler->get($clean_audio_id);
 $valid_op = array ('mod', 'addaudio', 'del', '');
 
 $isAllowed = $profile_configs_handler->userCanAccessSection('audio', $clean_uid);
-if (!$isAllowed || !icms::$module->config['enable_audio']) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+if (!$isAllowed || !icms::$module->config['enable_audio']) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 $icmsTpl->assign('uid_owner', $uid);
 
 /**
@@ -71,38 +71,48 @@ $icmsTpl->assign('uid_owner', $uid);
 if (in_array($clean_op,$valid_op,true)){
   switch ($clean_op) {
 	case "mod":
-		if ($clean_audio_id > 0 && $audioObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+		if ($clean_audio_id > 0 && $audioObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 		editaudio($audioObj);
 		break;
 	case "addaudio":
 		if (!icms::$security->check()) {
-			redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 		}
 
 		// check upload limit for this user
 		if ($audioObj->isNew() && !$profile_audio_handler->checkUploadLimit()) {
-			redirect_header(icms_getPreviousPage('index.php'), 3, sprintf(_MD_PROFILE_UPLOADLIMIT, icms::$module->config['nb_audio']));
+			redirect_header(profile_getPreviousPage('index.php'), 3, sprintf(_MD_PROFILE_UPLOADLIMIT, icms::$module->config['nb_audio']));
 		}
 
-		$controller = new icms_ipf_Controller($profile_audio_handler);
-		$controller->storeFromDefaultForm(_MD_PROFILE_AUDIOS_CREATED, _MD_PROFILE_AUDIOS_MODIFIED, PROFILE_URL.basename(__FILE__));
+		// the file name (url) may only be set by an upload of a new audio file, never from the request:
+		// it is used to unlink the file when the audio item is deleted
+		$_POST['audio_id'] = $clean_audio_id;
+		$allowed = array('title', 'author');
+		$forced = array('uid_owner' => $audioObj->isNew() ? $real_uid : (int)$audioObj->getVar('uid_owner', 'e'));
+		if ($audioObj->isNew()) {
+			$allowed[] = 'url';
+			$_POST['url'] = '';
+			$forced['creation_time'] = time();
+		}
+		profile_storeUserObject($profile_audio_handler, $allowed, $forced, _MD_PROFILE_AUDIOS_CREATED, _MD_PROFILE_AUDIOS_MODIFIED, PROFILE_URL.basename(__FILE__).'?uid='.$forced['uid_owner']);
 		break;
 	case "del":
 		if ($audioObj->isNew() || !$audioObj->userCanEditAndDelete()) redirect_header(PROFILE_URL.basename(__FILE__), 3, _NOPERM);
 
 		if (isset($_POST['confirm'])) {
 		    if (!icms::$security->check()) {
-		    	redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+		    	redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 		    }
 		}
 
+		$_REQUEST['audio_id'] = $clean_audio_id; // delete the object that was checked
 		$controller = new icms_ipf_Controller($profile_audio_handler);
 		$controller->handleObjectDeletionFromUserSide();
 		$icmsTpl->assign('profile_category_path', $audioObj->getVar('title') . ' > ' . _DELETE);
 		break;
 	default:
 		$clean_start = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-		if($real_uid && $real_uid == $uid) editaudio($audioObj, true);
+		if ($real_uid && $real_uid == $uid) editaudio($audioObj->isNew() || $audioObj->userCanEditAndDelete() ? $audioObj : $profile_audio_handler->get(0), true); // the inline form is only used for own items: a foreign item would redirect to itself endlessly
 
 		if ($clean_uid > 0 || $real_uid > 0) {
 			$uid = ($clean_uid > 0) ? $clean_uid : $real_uid;
