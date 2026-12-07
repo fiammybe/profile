@@ -69,27 +69,45 @@ $valid_op = array ('addfriendship','editfriendship', '');
 if (in_array($clean_op,$valid_op,true) && is_object(icms::$user)){
 	switch ($clean_op) {
 		case "addfriendship":
-			$uid = (int)filter_input(INPUT_POST, 'friend2_uid');
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
-			$controller = new icms_ipf_Controller($profile_friendship_handler);
-			$controller->storeFromDefaultForm(_MD_PROFILE_FRIENDSHIP_CREATED, _MD_PROFILE_FRIENDSHIP_MODIFIED, PROFILE_URL . "/index.php?uid=" . $uid);
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			if (!$profile_friendship_handler->userCanSubmit()) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+
+			// a friendship request is always sent by the current user and always starts as pending
+			$real_uid = (int)icms::$user->getVar('uid');
+			$friend_uid = isset($_POST['friend2_uid']) ? (int)$_POST['friend2_uid'] : 0;
+			$friendUser = $friend_uid > 0 ? icms::handler('icms_member')->getUser($friend_uid) : false;
+			if (!is_object($friendUser) || !$friendUser->isActive() || $friend_uid == $real_uid) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+			if (count($profile_friendship_handler->getFriendships(0, 1, $real_uid, $friend_uid)) > 0) redirect_header(PROFILE_URL.'index.php?uid='.$friend_uid, 3, _NOPERM);
+
+			$friendshipObj = $profile_friendship_handler->create();
+			$friendshipObj->setVar('friend1_uid', $real_uid);
+			$friendshipObj->setVar('friend2_uid', $friend_uid);
+			$friendshipObj->setVar('creation_time', time());
+			$friendshipObj->setVar('status', PROFILE_FRIENDSHIP_STATUS_PENDING);
+			if ($profile_friendship_handler->insert($friendshipObj)) {
+				redirect_header(PROFILE_URL.'index.php?uid='.$friend_uid, 2, _MD_PROFILE_FRIENDSHIP_CREATED);
+			}
+			redirect_header(PROFILE_URL.'index.php?uid='.$friend_uid, 3, _CO_ICMS_SAVE_ERROR.$friendshipObj->getHtmlErrors());
 			break;
 		case "editfriendship":
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 			$clean_friendship_id = isset($_POST['friendship_id']) ? (int)$_POST['friendship_id'] : 0;
 			$friendshipObj = $profile_friendship_handler->get($clean_friendship_id);
 
-			if (!$friendshipObj->isNew() && $friendshipObj->getVar('friend2_uid') == $uid) {
-				$clean_status = isset($_POST['status']) ? (int)$_POST['status'] : '';
-				$valid_status = array(PROFILE_FRIENDSHIP_STATUS_ACCEPTED, PROFILE_FRIENDSHIP_STATUS_REJECTED);
-				if (in_array($clean_status, $valid_status, true)) {
-					$friendshipObj->setVar('status', $clean_status);
-					$friendshipObj->store(true);
-					if (strpos(icms_getPreviousPage(), $friendshipObj->handler->_moduleUrl.$friendshipObj->handler->_page) !== false) {
-						header('Location: '.$friendshipObj->handler->_moduleUrl.$friendshipObj->handler->_page.'?uid='.$uid);
-					}
-				}
+			// only the receiver of a friendship request may accept or reject it
+			$real_uid = (int)icms::$user->getVar('uid');
+			if ($friendshipObj->isNew() || (int)$friendshipObj->getVar('friend2_uid', 'e') !== $real_uid) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+
+			$clean_status = isset($_POST['status']) ? (int)$_POST['status'] : 0;
+			$valid_status = array(PROFILE_FRIENDSHIP_STATUS_ACCEPTED, PROFILE_FRIENDSHIP_STATUS_REJECTED);
+			if (!in_array($clean_status, $valid_status, true)) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+
+			$friendshipObj->setVar('status', $clean_status);
+			if ($profile_friendship_handler->insert($friendshipObj, true)) {
+				redirect_header(profile_getPreviousPage('index.php?uid='.$real_uid), 2, _MD_PROFILE_FRIENDSHIP_MODIFIED);
 			}
+			redirect_header(profile_getPreviousPage('index.php?uid='.$real_uid), 3, _CO_ICMS_SAVE_ERROR.$friendshipObj->getHtmlErrors());
+			break;
 		default:
 			if (icms::$user->getVar('uid') != $uid) {
 				$friendships = $profile_friendship_handler->getFriendships(0, 1, icms::$user->getVar('uid'), $uid);
@@ -127,7 +145,8 @@ $visitors = $profile_visitors_handler->getVisitors(0, 5, $uid);
 $rtn = array();
 $i = 0;
 foreach($visitors as $visitor) {
-	$visitorUser = $member_handler->getUser($visitor['uid_visitor']);
+	$visitorUser = icms::handler('icms_member')->getUser($visitor['uid_visitor']);
+	if (!is_object($visitorUser)) continue; // deleted user
 	$rtn[$i]['uid'] = $visitor['uid_visitor'];
 	$rtn[$i]['uname'] = $visitorUser->getVar('uname');
 	$rtn[$i]['time'] = $visitor['visit_time'];
@@ -328,5 +347,5 @@ include 'footer.php';
 function sortList($a, $b) {
 	$a = strtolower($a['title']);
 	$b = strtolower($b['title']);
-	return ($a == $b) ? 0 : ($a < $b) ? -1 : +1;
+	return $a <=> $b;
 }

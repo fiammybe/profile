@@ -37,7 +37,7 @@ switch($op) {
 		$form->display();
 		echo "<br />\n";
 		$user_count = $member_handler->getUserCount(new icms_db_criteria_Item('level', '-1'));
-			if(count($user_count)>1){
+			if ($user_count > 0) {
 				$form = new icms_form_Theme(_AM_PROFILE_REMOVEDUSERS, 'form', 'user.php');
 				$form->addElement(new icms_form_elements_select_User(_AM_PROFILE_SELECTUSER, 'id', false, false, false, false, true, true));
 				$form->addElement(new icms_form_elements_Hidden('op', 'editordelete'));
@@ -54,7 +54,7 @@ switch($op) {
 		include_once('../include/forms.php');
 		$obj = $member_handler->createUser();
 		$obj->setGroups(array(ICMS_GROUP_USERS));
-		$form =& getUserForm($obj, false, false, true);
+		$form = getUserForm($obj, false, false, true);
 		$form->display();
 		break;
 
@@ -67,7 +67,7 @@ switch($op) {
 		}
 		icms::$module->displayAdminMenu(0, _MI_PROFILE_USERS);
 		include_once('../include/forms.php');
-		$form =& getUserForm($obj, false, false, true);
+		$form = getUserForm($obj, false, false, true);
 		$form->display();
 		break;
 
@@ -78,6 +78,11 @@ switch($op) {
 		if (!empty($_POST['uid'])) {
 			$uid = (int)$_POST['uid'];
 			$user = $member_handler->getUser($uid);
+			if (!is_object($user)) redirect_header('user.php', 3, _NOPERM);
+			// If not webmaster trying to save a webmaster - disallow
+			if (profile_userIsWebmaster($user) && !profile_userIsWebmaster(icms::$user)) {
+				redirect_header('user.php', 3, _AM_PROFILE_CANNOTEDITWEBMASTERS);
+			}
 		} else {
 			$user = $member_handler->createUser();
 			$user->setVar('user_regdate', time());
@@ -109,7 +114,7 @@ switch($op) {
 		$user->setVar('uname', $uname);
 		$user->setVar('login_name', $login_name);
 		$user->setVar('email', $email);
-		if ($icmsConfigAuth['auth_openid'] == 1) {
+		if (!empty($icmsConfigAuth['auth_openid'])) {
 			$user->setVar('openid', trim($_POST['openid']));
 			$user->setVar('user_viewoid', isset($_POST['user_viewoid']) ? (int)$_POST['user_viewoid'] : 0);
 		}
@@ -182,7 +187,7 @@ switch($op) {
 		icms::$module->displayAdminMenu(0, _MI_PROFILE_USERS);
 		include_once('../include/forms.php');
 		echo $user->getHtmlErrors();
-		$form =& getUserForm($user, $profile);
+		$form = getUserForm($user, $profile);
 		$form->display();
 		break;
 
@@ -190,7 +195,12 @@ switch($op) {
 		if ($_REQUEST['id'] == icms::$user->getVar('uid')) {
 			redirect_header('user.php', 2, _AM_PROFILE_CANNOTDELETESELF);
 		}
-		$obj = $member_handler->getUser($_REQUEST['id']);
+		$obj = $member_handler->getUser((int)$_REQUEST['id']);
+		if (!is_object($obj)) redirect_header('user.php', 3, _NOPERM);
+		// If not webmaster trying to delete a webmaster - disallow
+		if (profile_userIsWebmaster($obj) && !profile_userIsWebmaster(icms::$user)) {
+			redirect_header('user.php', 3, _AM_PROFILE_CANNOTEDITWEBMASTERS);
+		}
 		if (isset($_REQUEST['ok']) && $_REQUEST['ok'] == 1) {
 			if (!icms::$security->check()) {
 				redirect_header('user.php', 3, implode(',', icms::$security->getErrors()), false);

@@ -14,6 +14,7 @@
  */
 
 include '../../mainfile.php';
+include_once ICMS_ROOT_PATH.'/modules/'.basename(dirname(__FILE__)).'/include/functions.php';
 
 if (!is_object(icms::$user)) redirect_header(ICMS_URL, 3, _NOPERM);
 
@@ -26,7 +27,8 @@ switch ($op) {
 
 		$uid = 0;
 		if (!empty($_POST['uid'])) $uid = (int)$_POST['uid'];
-		if (empty($uid) || (icms::$user->getVar('uid') != $uid && !icms::$user->isAdmin())) redirect_header(ICMS_URL, 3, _MD_PROFILE_NOEDITRIGHT);
+		// only webmasters may edit the accounts of webmasters
+		if (empty($uid) || !profile_canManageUser(icms::handler('icms_member')->getUser($uid))) redirect_header(ICMS_URL, 3, _MD_PROFILE_NOEDITRIGHT);
 
 		$login_name = isset($_POST['login_name']) ? trim($_POST['login_name']) : '';
 		$uname = isset($_POST['uname']) ? trim($_POST['uname']) : '';
@@ -36,18 +38,18 @@ switch ($op) {
 
 		icms_loadLanguageFile('core', 'user');
 		$user_handler = icms::handler('icms_member_user');
-		if (icms::$user->isAdmin()) {
+		if (profile_userIsModuleAdmin()) {
 			$stop = $user_handler->userCheck($login_name, $uname, $email, ($pass == '') ? false : $pass, $vpass, $uid);
 		} elseif ($icmsConfigUser['allow_chguname'] == 1) {
 			// a normal user can only change his username on this screen (and only if this is allowed in the settings)
 			$stop = $user_handler->userCheck(false, $uname, false, false, false, $uid);
 		}
 
-		if (!empty($stop)) redirect_header(icms_getPreviousPage('edituser.php?uid='.$uid), 3, $stop);
+		if (!empty($stop)) redirect_header(profile_getPreviousPage('edituser.php?uid='.$uid), 3, $stop);
 
 		$member_handler = icms::handler('icms_member');
 		$edituser = $member_handler->getUser($uid);
-		if (icms::$user->isAdmin()) {
+		if (profile_userIsModuleAdmin()) {
 			$edituser->setVar('login_name', $login_name);
 			$edituser->setVar('uname', $uname);
 			$edituser->setVar('email', $email);
@@ -64,7 +66,7 @@ switch ($op) {
 		} else {
 			if ($icmsConfigUser['allow_chguname'] == 1) $edituser->setVar('uname', $uname);
 		}
-		if ($icmsConfigAuth['auth_openid'] == 1) {
+		if (!empty($icmsConfigAuth['auth_openid'])) {
 			$edituser->setVar('openid', icms_core_DataFilter::stripSlashesGPC(trim($_POST['openid'])));
 			$edituser->setVar('user_viewoid', isset($_POST['user_viewoid']) ? (int)$_POST['user_viewoid'] : 0);
 		}
@@ -119,6 +121,7 @@ switch ($op) {
 			icms_core_Message::confirm(array('op' => 'delete', 'ok' => 1), ICMS_URL.'/modules/'.basename(dirname(__FILE__)).'/edituser.php', _MD_PROFILE_SURETODEL.'<br/>'._MD_PROFILE_REMOVEINFO);
 			include ICMS_ROOT_PATH.'/footer.php';
 		} else {
+			if (!icms::$security->check()) redirect_header(ICMS_URL, 3, _MD_PROFILE_NOPERMISS.'<br />'.implode('<br />', icms::$security->getErrors()));
 			$del_uid = (int) icms::$user->getVar("uid");
 			if (false != icms::handler('icms_member')->deleteUser(icms::$user)) {
 				icms::handler('icms_core_Online')->destroy($del_uid);
@@ -264,7 +267,7 @@ switch ($op) {
 		include_once 'include/forms.php';
 		$uid = (isset($_GET['uid'])) ? (int)$_GET['uid'] : icms::$user->getVar('uid');
 		$thisUser = icms::handler('icms_member')->getUser($uid);
-		if ($uid != icms::$user->getVar('uid') && !icms::$user->isAdmin()) redirect_header(ICMS_URL, 3, _NOPERM);
+		if (!profile_canManageUser($thisUser)) redirect_header(ICMS_URL, 3, _NOPERM);
 		$form = getUserForm($thisUser);
 		$form->display();
 		break;

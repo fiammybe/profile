@@ -132,8 +132,8 @@ function edittribepost($tribetopic_id, $tribepost_id, $tribesObj, $hideForm = fa
 		$icmsTpl->assign('lang_addpostform_title', $formtitle);
 	} else {
 		$tribetopicObj = $profile_tribetopic_handler->get($tribetopic_id);
-		// check permissions
-		if (!($tribepostObj->userCanEditAndDelete() || $isOwner)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+		// check permissions: poster of the post or owner of the tribe the post belongs to
+		if (!($tribepostObj->userCanEditAndDelete() || profile_userManagesTribe($tribepostObj->getVar('tribes_id', 'e')))) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 		// set topic or post specific options
 		if ($tribetopicObj->getVar('post_id') == $tribepost_id) {
@@ -153,6 +153,26 @@ function edittribepost($tribetopic_id, $tribepost_id, $tribesObj, $hideForm = fa
 		$sform->assign($icmsTpl, 'profile_editpostform');
 		$icmsTpl->assign('lang_editpostform', $formtitle);
 	}
+}
+
+/**
+ * Check whether the current user may manage the tribe with the given id (tribe owner or module admin)
+ *
+ * Authorization must always be based on the tribe the target object (post, topic, tribeuser) belongs to,
+ * never on a tribes_id that was passed in the request.
+ *
+ * @param int $tribes_id id of the tribe
+ * @global object $profile_tribes_handler tribes handler
+ * @global bool $profile_isAdmin true if current user is admin for this module
+ * @return bool
+ */
+function profile_userManagesTribe($tribes_id) {
+	global $profile_tribes_handler, $profile_isAdmin;
+
+	if (!is_object(icms::$user)) return false;
+	if ($profile_isAdmin) return true;
+	$tribe = $profile_tribes_handler->get((int)$tribes_id);
+	return !$tribe->isNew() && (int)$tribe->getVar('uid_owner', 'e') === (int)icms::$user->getVar('uid');
 }
 
 $profile_template = 'profile_tribes.html';
@@ -178,7 +198,7 @@ $tribesObj = $profile_tribes_handler->get($clean_tribes_id);
 $userCanEditAndDelete = $real_uid && (($clean_tribes_id && $real_uid == $tribesObj->getVar('uid_owner')) || (!$clean_tribes_id && $real_uid == $uid));
 
 $isAllowed = $profile_configs_handler->userCanAccessSection('tribes', $clean_uid);
-if (!$isAllowed || !icms::$module->config['enable_tribes']) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+if (!$isAllowed || !icms::$module->config['enable_tribes']) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 // we have to rewrite isOwner here (previously defined in header.php) because we don't pass the uid every time we are running through this code
 if (!$tribesObj->isNew()) {
@@ -199,25 +219,59 @@ $valid_op = array('mod', 'addtribeuser', 'edittribeuser', 'deltribeuser', 'addtr
 if (in_array($clean_op,$valid_op,true)){
 	switch ($clean_op) {
 		case "mod":
-			if ($clean_tribes_id > 0 && $tribesObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+			if ($clean_tribes_id > 0 && $tribesObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 			edittribes($tribesObj);
 			break;
 		case "addtribeuser":
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
-			$controller = new icms_ipf_Controller($profile_tribeuser_handler);
-			$controller->storeFromDefaultForm(_MD_PROFILE_TRIBEUSER_CREATED, _MD_PROFILE_TRIBEUSER_MODIFIED);
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			if (!$profile_tribeuser_handler->userCanSubmit()) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+
+			// only new memberships can be created here, all values are determined by the tribe's security level
+			$joinTribe = $profile_tribes_handler->get(isset($_POST['tribe_id']) ? (int)$_POST['tribe_id'] : 0);
+			if ($joinTribe->isNew() || (isset($_POST['tribeuser_id']) && (int)$_POST['tribeuser_id'] > 0)) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+			$tribe_owner = (int)$joinTribe->getVar('uid_owner', 'e');
+			$security = (int)$joinTribe->getVar('security', 'e');
+
+			if ($security == PROFILE_TRIBES_SECURITY_INVITATION) {
+				// the owner invites a user, the invited user has to accept the invitation
+				if ($real_uid != $tribe_owner) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+				$member_uid = isset($_POST['user_id']) ? (int)$_POST['user_id'] : 0;
+				$approved = 1;
+				$accepted = 0;
+			} elseif ($security == PROFILE_TRIBES_SECURITY_EVERYBODY || $security == PROFILE_TRIBES_SECURITY_APPROVAL) {
+				// the current user joins the tribe, the owner has to approve if needed
+				$member_uid = $real_uid;
+				$approved = $security == PROFILE_TRIBES_SECURITY_APPROVAL ? 0 : 1;
+				$accepted = 1;
+			} else {
+				redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+			}
+
+			$memberUser = $member_uid > 0 ? icms::handler('icms_member')->getUser($member_uid) : false;
+			if (!is_object($memberUser) || $member_uid == $tribe_owner || $profile_tribeuser_handler->getTribeuserId($joinTribe->getVar('tribes_id', 'e'), $member_uid))
+				redirect_header($joinTribe->getItemLink(true), 3, _NOPERM);
+
+			$tribeuserObj = $profile_tribeuser_handler->create();
+			$tribeuserObj->setVar('tribe_id', (int)$joinTribe->getVar('tribes_id', 'e'));
+			$tribeuserObj->setVar('user_id', $member_uid);
+			$tribeuserObj->setVar('approved', $approved);
+			$tribeuserObj->setVar('accepted', $accepted);
+			if ($profile_tribeuser_handler->insert($tribeuserObj)) redirect_header($joinTribe->getItemLink(true), 2, _MD_PROFILE_TRIBEUSER_CREATED);
+			redirect_header($joinTribe->getItemLink(true), 3, _CO_ICMS_SAVE_ERROR.$tribeuserObj->getHtmlErrors());
 			break;
 		case "edittribeuser":
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
-			if ($tribesObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			if ($tribesObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 			$clean_tribeuser_id = isset($_POST['tribeuser_id']) ? (int)$_POST['tribeuser_id'] : 0;
 			$tribeuserObj = $profile_tribeuser_handler->get($clean_tribeuser_id);
-			if ($tribeuserObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBEUSER_NOTFOUND);
+			if ($tribeuserObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBEUSER_NOTFOUND);
 			$store = isset($_POST['store']) ? (int)$_POST['store'] : 0;
 			$clean_action = isset($_POST['action']) ? $_POST['action'] : '';
 			$valid_action = array ('approved', 'accepted');
 			if (in_array($clean_action, $valid_action, true)) {
-				if (($clean_action == 'approved' && $real_uid != $tribesObj->getVar('uid_owner')) || ($clean_action == 'accepted' && $real_uid != $tribeuserObj->getVar('user_id'))) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+				// approving is done by the owner of the tribe the membership belongs to, accepting by the invited user
+				if (($clean_action == 'approved' && !profile_userManagesTribe($tribeuserObj->getVar('tribe_id', 'e')))
+					|| ($clean_action == 'accepted' && $real_uid != (int)$tribeuserObj->getVar('user_id', 'e'))) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 				if ($store == 1) {
 					$tribeuserObj->setVar($clean_action, 1);
 					$profile_tribeuser_handler->insert($tribeuserObj);
@@ -225,49 +279,63 @@ if (in_array($clean_op,$valid_op,true)){
 					// delete this tribeuser object
 					$profile_tribeuser_handler->delete($tribeuserObj);
 				}
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBEUSER_OP_SUCCESS);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBEUSER_OP_SUCCESS);
 			} else {
-				redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 			}
 			break;
 		case "deltribeuser":
 			$clean_tribeuser_id = isset($_POST['tribeuser_id']) ? (int)$_POST['tribeuser_id'] : 0;
 			$tribeuserObj = $profile_tribeuser_handler->get($clean_tribeuser_id);
-			if (!$tribeuserObj->userCanEditAndDelete() && !$userCanEditAndDelete) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			// a membership can be removed by the member or by the owner of the tribe it belongs to
+			if ($tribeuserObj->isNew() || !($tribeuserObj->userCanEditAndDelete() || profile_userManagesTribe($tribeuserObj->getVar('tribe_id', 'e'))))
+				redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			// make sure the controller deletes the object that was checked
+			$_REQUEST['tribeuser_id'] = $clean_tribeuser_id;
 			$controller = new icms_ipf_Controller($profile_tribeuser_handler);
 			$controller->handleObjectDeletionFromUserSide();
 			break;
 		case "addtribepost":
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 			
 			$clean_post_id = isset($_POST['post_id']) ? (int)$_POST['post_id'] : 0;
 			$clean_topic_id = isset($_POST['topic_id']) ? (int)$_POST['topic_id'] : 0;
 			$clean_tribes_id = isset($_POST['tribes_id']) ? (int)$_POST['tribes_id'] : 0;
-			
-			// check permissions and set redirect page
-			if ($clean_topic_id == 0 || ($clean_topic_id > 0 && $clean_post_id == 0)) {
-				// new topic or post
-				if (!is_object(icms::$user) || !$tribesObj->isMember($real_uid)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
-				$tribetopicObj = $profile_tribetopic_handler->get($clean_topic_id);
+
+			// check permissions and determine the tribe and topic from the target object, never from the request
+			if ($clean_post_id > 0) {
+				// existing topic or post: poster or owner of the tribe the post belongs to
+				$tribepostObj = $profile_tribepost_handler->get($clean_post_id);
+				if ($tribepostObj->isNew() || !($tribepostObj->userCanEditAndDelete() || profile_userManagesTribe($tribepostObj->getVar('tribes_id', 'e'))))
+					redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+				$target_tribes_id = (int)$tribepostObj->getVar('tribes_id', 'e');
+				$target_topic_id = (int)$tribepostObj->getVar('topic_id', 'e');
+				$forced = array('tribes_id' => $target_tribes_id, 'topic_id' => $target_topic_id);
+				$redirect_page = $tribepostObj->handler->_moduleUrl.'tribes.php?tribes_id='.$target_tribes_id.'&amp;topic_id='.$target_topic_id;
+			} else {
 				if ($clean_topic_id > 0) {
-					if ($tribetopicObj->getVar('closed')) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+					// new reply: the post belongs to the tribe of the topic
+					$tribetopicObj = $profile_tribetopic_handler->get($clean_topic_id);
+					if ($tribetopicObj->isNew() || $tribetopicObj->getVar('closed')) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+					$targetTribe = $profile_tribes_handler->get((int)$tribetopicObj->getVar('tribes_id', 'e'));
 					$start = '';
 					if ($tribetopicObj->getVar('replies') + 1 > icms::$module->config['tribepostsperpage'])
 						$start = '&amp;start='.(($tribetopicObj->getVar('replies') + 1) - (($tribetopicObj->getVar('replies') + 1) % icms::$module->config['tribepostsperpage']));
 					$redirect_page = $tribetopicObj->handler->_moduleUrl.'tribes.php?tribes_id='.$tribetopicObj->getVar('tribes_id').'&amp;topic_id='.$tribetopicObj->getVar('topic_id').$start.'#post'.$tribetopicObj->getVar("last_post_id");
-                } else {
-					$redirect_page = $tribetopicObj->handler->_moduleUrl.'tribes.php?tribes_id='.$clean_tribes_id;
+				} else {
+					// new topic
+					$targetTribe = $tribesObj;
+					$redirect_page = PROFILE_URL.'tribes.php?tribes_id='.(int)$targetTribe->getVar('tribes_id', 'e');
 				}
-			} else {
-				// existing topic or post
-				$tribepostObj = $profile_tribepost_handler->get($clean_post_id);
-				if ($tribepostObj->isNew() || !($tribepostObj->userCanEditAndDelete() || $isOwner)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
-				$redirect_page = $tribepostObj->handler->_moduleUrl.'tribes.php?tribes_id='.$tribepostObj->getVar('tribes_id').'&amp;topic_id='.$tribepostObj->getVar('topic_id');
+				if ($targetTribe->isNew() || !$targetTribe->isMember($real_uid)) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+				$target_topic_id = $clean_topic_id;
+				$forced = array('tribes_id' => (int)$targetTribe->getVar('tribes_id', 'e'), 'topic_id' => $target_topic_id,
+								'poster_uid' => $real_uid, 'post_time' => time());
 			}
 
 			// set redirect messages based on topic id > 0
-			if ($clean_topic_id > 0) {
+			if ($target_topic_id > 0) {
 				$createdmessage = _MD_PROFILE_TRIBEPOST_CREATED;
 				$modifiedmessage = _MD_PROFILE_TRIBEPOST_MODIFIED;
 			} else {
@@ -275,8 +343,10 @@ if (in_array($clean_op,$valid_op,true)){
 				$modifiedmessage = _MD_PROFILE_TRIBETOPIC_MODIFIED;
 			}
 
-			$controller = new icms_ipf_Controller($profile_tribepost_handler);
-			$controller->storeFromDefaultForm($createdmessage, $modifiedmessage, $redirect_page);
+			// permissions are checked above, the poster of an existing post is kept
+			$_POST['post_id'] = $clean_post_id;
+			profile_storeUserObject($profile_tribepost_handler, array('title', 'body', 'attachsig'), $forced,
+				$createdmessage, $modifiedmessage, $redirect_page, function () { return true; });
 			break;
 		case "edittribepost":
 			$clean_topic_id = isset($_GET['topic_id']) ? (int)$_GET['topic_id'] : 0;
@@ -289,36 +359,50 @@ if (in_array($clean_op,$valid_op,true)){
 			if (isset($_GET['post_id'])) $clean_post_id = (int)$_GET['post_id'];
 			if (isset($_POST['post_id'])) $clean_post_id = (int)$_POST['post_id'];
 			$tribepostObj = $profile_tribepost_handler->get($clean_post_id);
-			if ($tribepostObj->isNew() || !($tribepostObj->userCanEditAndDelete() || $isOwner)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
-			if (isset($_POST['confirm']) && !icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			if ($tribepostObj->isNew() || !($tribepostObj->userCanEditAndDelete() || profile_userManagesTribe($tribepostObj->getVar('tribes_id', 'e'))))
+				redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+			if (isset($_POST['confirm']) && !icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			// make sure the controller deletes the object that was checked
+			$_REQUEST['post_id'] = $clean_post_id;
 			$controller = new icms_ipf_Controller($profile_tribepost_handler);
 			$controller->handleObjectDeletionFromUserSide(false, 'deltribepost');
 			break;
 		case "toggleclose":
 			$clean_topic_id = isset($_GET['topic_id']) ? (int)$_GET['topic_id'] : 0;
 			$tribetopicObj = $profile_tribetopic_handler->get($clean_topic_id);
-			if ($tribetopicObj->isNew() || !($tribetopicObj->userCanEditAndDelete() || $isOwner)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+			if ($tribetopicObj->isNew() || !($tribetopicObj->userCanEditAndDelete() || profile_userManagesTribe($tribetopicObj->getVar('tribes_id', 'e'))))
+				redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 			if ($tribetopicObj->toggleClose()) {
-				redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBETOPIC_MODIFIED);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBETOPIC_MODIFIED);
 			} else {
-				redirect_header(icms_getPreviousPage('index.php'), 3, _CO_ICMS_SAVE_ERROR.$tribetopicObj->getHtmlErrors());
+				redirect_header(profile_getPreviousPage('index.php'), 3, _CO_ICMS_SAVE_ERROR.$tribetopicObj->getHtmlErrors());
 			}
 			break;
 		case "addtribes":
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
-			$controller = new icms_ipf_Controller($profile_tribes_handler);
-			$controller->storeFromDefaultForm(_MD_PROFILE_TRIBES_CREATED, _MD_PROFILE_TRIBES_MODIFIED, $tribesObj->isNew() ? PROFILE_URL.basename(__FILE__) : $tribesObj->getItemLink(true));
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
+			$clean_security = isset($_POST['security']) ? (int)$_POST['security'] : PROFILE_TRIBES_SECURITY_EVERYBODY;
+			if (!in_array($clean_security, array(PROFILE_TRIBES_SECURITY_EVERYBODY, PROFILE_TRIBES_SECURITY_APPROVAL, PROFILE_TRIBES_SECURITY_INVITATION), true))
+				redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+			$_POST['security'] = $clean_security;
+
+			// the owner of a tribe can't be changed, ownership is checked by profile_storeUserObject()
+			$_POST['tribes_id'] = $clean_tribes_id;
+			$forced = array('uid_owner' => $tribesObj->isNew() ? $real_uid : (int)$tribesObj->getVar('uid_owner', 'e'));
+			if ($tribesObj->isNew()) $forced['creation_time'] = time();
+			profile_storeUserObject($profile_tribes_handler, array('title', 'tribe_desc', 'tribe_img', 'security'), $forced,
+				_MD_PROFILE_TRIBES_CREATED, _MD_PROFILE_TRIBES_MODIFIED, $tribesObj->isNew() ? PROFILE_URL.basename(__FILE__) : $tribesObj->getItemLink(true));
 			break;
 		case "del":
 			if (!$tribesObj->userCanEditAndDelete()) redirect_header($tribesObj->getItemLink(true), 3, _NOPERM);
-			if (isset($_POST['confirm']) && !icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			if (isset($_POST['confirm']) && !icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+			$_REQUEST['tribes_id'] = $clean_tribes_id; // delete the object that was checked
 			$controller = new icms_ipf_Controller($profile_tribes_handler);
 			$controller->handleObjectDeletionFromUserSide();
 			break;
 		default:
 			if ($userCanEditAndDelete) edittribes($tribesObj, true);
 			if ($clean_tribes_id > 0) {
-				if ($tribesObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBES_NOTFOUND);
+				if ($tribesObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBES_NOTFOUND);
 
 				$icmsTpl->assign('profile_category_path', '<a href="'.$tribesObj->handler->_moduleUrl.$tribesObj->handler->_page.'?uid='.$uid.'">'._MD_PROFILE_TRIBES.'</a>');
 
@@ -375,7 +459,7 @@ if (in_array($clean_op,$valid_op,true)){
 					} else {
 						// topic selected, show list of posts
 						$tribetopicObj = $profile_tribetopic_handler->get($clean_topic_id);
-						if ($tribetopicObj->isNew()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBETOPIC_NOTFOUND);
+						if ($tribetopicObj->isNew()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_TRIBETOPIC_NOTFOUND);
 
 						$tribetopicObj->incrementViews();
 						$total_posts_count = $profile_tribepost_handler->getCount(new icms_db_criteria_Compo(new icms_db_criteria_Item('topic_id', $clean_topic_id)));

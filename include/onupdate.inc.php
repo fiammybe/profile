@@ -118,7 +118,8 @@ function profile_db_upgrade_1() {
 	$fieldid = addField('notify_mode',     _NOT_NOTIFYMODE,          '', 3, 'select',   3, 8,  1, $notify_mode_options,   0, 0);
 	$fieldid = addField('notify_method',   _NOT_NOTIFYMETHOD,        '', 3, 'select',   3, 9,  1, $notify_method_options, 0, 0);
 	$fieldid = addField('timezone_offset', _US_TIMEZONE,             '', 3, 'timezone', 1, 10, 1, array(),                2, 0);
-	$fieldid = addField('user_viewoid',    _US_ALLOWVIEWEMAILOPENID, '', 3, 'yesno',    3, 11, 0, array(),                1, 1);
+	// OpenID support was removed from ImpressCMS 2.1
+	if (defined('_US_ALLOWVIEWEMAILOPENID')) $fieldid = addField('user_viewoid',    _US_ALLOWVIEWEMAILOPENID, '', 3, 'yesno',    3, 11, 0, array(),                1, 1);
 	$fieldid = addField('url',             _US_WEBSITE,              '', 4, 'url',      1, 1,  1, array(),                1, 255);
 	addVisibility($fieldid, array(ICMS_GROUP_ADMIN, ICMS_GROUP_USERS), 0);
 	$fieldid = addField('posts',           _US_POSTS,                '', 4, 'textbox',  3, 2,  0, array(),                0, 255);
@@ -129,8 +130,10 @@ function profile_db_upgrade_1() {
 	addVisibility($fieldid, array(ICMS_GROUP_ADMIN, ICMS_GROUP_USERS), 0);
 	$fieldid = addField('last_login',      _US_LASTLOGIN,            '', 4, 'datetime', 3, 5,  0, array(),                0, 10);
 	addVisibility($fieldid, array(ICMS_GROUP_ADMIN, ICMS_GROUP_USERS), 0);
-	$fieldid = addField('openid',          _US_OPENID_FORM_CAPTION,  '', 4, 'textbox',  1, 6,  0, array(),                1, 255);
-	addVisibility($fieldid, array(ICMS_GROUP_ADMIN), 0);
+	if (defined('_US_OPENID_FORM_CAPTION')) {
+		$fieldid = addField('openid',          _US_OPENID_FORM_CAPTION,  '', 4, 'textbox',  1, 6,  0, array(),                1, 255);
+		addVisibility($fieldid, array(ICMS_GROUP_ADMIN), 0);
+	}
 	$fieldid = addField('user_sig',        _US_SIGNATURE,            '', 4, 'dhtml',    1, 7,  1, array(),                0, 0);
 	addVisibility($fieldid, array(ICMS_GROUP_ADMIN, ICMS_GROUP_USERS), 0);
 

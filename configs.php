@@ -71,23 +71,39 @@ $configsObj = $profile_configs_handler->getConfigPerUser($clean_uid, true);
  * Be sure to include a value for no parameter, if you have a default condition */
 $valid_op = array('addconfigs', 'suspend', '');
 
-if (!is_object(icms::$user) || icms::$module->config['profile_social'] == false) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+if (!is_object(icms::$user) || icms::$module->config['profile_social'] == false) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 /** Only proceed if the supplied operation is a valid operation */
 if (in_array($clean_op, $valid_op, true)){
 	switch ($clean_op) {
 		case "suspend":
-			if (empty($clean_uid) || !$profile_isAdmin) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+			if (empty($clean_uid) || !$profile_isAdmin) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 			editconfigs($configsObj, $clean_uid);
 			break;
 		case "addconfigs":
-			if (!icms::$security->check()) redirect_header(icms_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
+			if (!icms::$security->check()) redirect_header(profile_getPreviousPage('index.php'), 3, _MD_PROFILE_SECURITY_CHECK_FAILED.implode('<br />', icms::$security->getErrors()));
 
 			//check if current user is allowed to perform this action
-			if ($real_uid == 0 || ($real_uid != (int)$_POST['config_uid'] && !$profile_isAdmin)) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
-			
-			$controller = new icms_ipf_Controller($profile_configs_handler);
-			$controller->storeFromDefaultForm(_MD_PROFILE_CONFIGS_CREATED, _MD_PROFILE_CONFIGS_MODIFIED, PROFILE_URL);
+			$target_uid = isset($_POST['config_uid']) ? (int)$_POST['config_uid'] : $real_uid;
+			if ($real_uid == 0 || ($real_uid != $target_uid && !$profile_isAdmin)) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+			if (!is_object(icms::handler('icms_member')->getUser($target_uid))) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+
+			// always store the config of the target user, never the config referenced in the request
+			$targetConfigsObj = $profile_configs_handler->getConfigPerUser($target_uid, true);
+			$_POST['configs_id'] = $targetConfigsObj->isNew() ? 0 : (int)$targetConfigsObj->getVar('configs_id', 'e');
+
+			$valid_status = array_keys($profile_configs_handler->getConfig_statusArray());
+			$sections = array('pictures', 'audio', 'videos', 'friendship', 'tribes', 'profile_usercontributions');
+			foreach ($sections as $section) {
+				if (isset($_POST[$section]) && !in_array((int)$_POST[$section], $valid_status)) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
+			}
+			// users set their privacy settings, only admins can suspend other users
+			$allowed = ($real_uid == $target_uid) ? $sections : array('suspension', 'end_suspension');
+
+			profile_storeUserObject($profile_configs_handler, $allowed, array('config_uid' => $target_uid),
+				_MD_PROFILE_CONFIGS_CREATED, _MD_PROFILE_CONFIGS_MODIFIED, PROFILE_URL, function ($obj) use ($real_uid, $target_uid, $profile_isAdmin) {
+					return $real_uid == $target_uid || $profile_isAdmin;
+				});
 			break;
 		default:
 			if ($real_uid > 0 &&  icms::$user->getVar('uid') == $clean_uid) {
@@ -96,7 +112,7 @@ if (in_array($clean_op, $valid_op, true)){
 				$configsObj = $profile_configs_handler->getConfigPerUser($clean_uid, true);
 				editconfigs($configsObj, $clean_uid);
 			} else {
-				redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+				redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 			}
 			break;
 	}

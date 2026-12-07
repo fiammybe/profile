@@ -59,7 +59,7 @@ class mod_profile_ProfileHandler extends icms_ipf_Handler {
 	 * @param bool $checkObject check if the object is dirty and clean the attributes
 	 * @return bool FALSE if failed, TRUE if already present and unchanged or successful
 	 */
-	public function insert(&$obj, $force = false, $checkObject = true, $debug = false) {
+	public function insert($obj, $force = false, $checkObject = true, $debug = false) {
 		$uservars = $this->getUserVars();
 		foreach ($uservars as $var) unset($obj->vars[$var]);
 		if (count($obj->vars) == 1) return true;
@@ -113,8 +113,8 @@ class mod_profile_ProfileHandler extends icms_ipf_Handler {
 		$sql .= ' FROM '.$this->db->prefix("users").' users LEFT JOIN '.$this->table.' profiles ON users.uid=profiles.profileid';
 		$sql .= ' '.$criteria->renderWhere();
 		if ($criteria->getSort() != '') $sql .= ' ORDER BY '.$criteria->getSort().' '.$criteria->getOrder();
-		$users = '';
-		$profiles = '';
+		$users = array();
+		$profiles = array();
 		$limit = $criteria->getLimit();
 		$start = $criteria->getStart();
 

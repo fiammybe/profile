@@ -98,7 +98,7 @@ class mod_profile_FieldHandler extends icms_ipf_Handler {
 	 *
 	 * @return bool FALSE if failed, TRUE if already present and unchanged or successful
 	 */
-	public function insert(&$obj, $force = false, $checkObject = true, $debug = false) {
+	public function insert($obj, $force = false, $checkObject = true, $debug = false) {
 		$profile_handler = icms_getmodulehandler('profile', basename(dirname(dirname(__FILE__))), 'profile');
 
 		$obj->cleanVars();
@@ -199,7 +199,7 @@ class mod_profile_FieldHandler extends icms_ipf_Handler {
 	* @param bool $force
 	* @return bool FALSE if failed.
 	**/
-	public function delete(&$obj, $force = false) {
+	public function delete($obj, $force = false) {
 		$profile_handler = icms_getmodulehandler('profile', basename(dirname(dirname(__FILE__))), 'profile');
 		$sql = "ALTER TABLE ".$profile_handler->table." DROP ".$obj->getVar('field_name', 'n');
 		if ($this->db->query($sql)) {

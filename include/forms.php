@@ -13,6 +13,8 @@
  * @version	$Id$
  */
 
+include_once dirname(__FILE__).'/functions.php';
+
 /**
 * Get {@link icms_form_Theme} for registering new users
 *
@@ -22,7 +24,7 @@
 *
 * @return object
 */
-function &getRegisterForm(&$user, $profile, $next_step = 0, $step) {
+function &getRegisterForm(&$user, $profile, $next_step, $step) {
     $action = $_SERVER['REQUEST_URI'];
     global $icmsConfigUser;
 	$reg_form = new icms_form_Theme($step->getVar('step_name'), "regform", $action, "post");
@@ -72,7 +74,7 @@ function &getRegisterForm(&$user, $profile, $next_step = 0, $step) {
     foreach (array_keys($elements) as $k) {
         array_multisort($weights[$k], SORT_ASC, array_keys($elements[$k]), SORT_ASC, $elements[$k]);
         $title = isset($categories[$k]) ? $categories[$k]['cat_title'] : _MD_PROFILE_DEFAULT;
-        $desc = isset($categories[$k]) ? $categories[$k]['cat_description'] : "";
+        $desc = isset($categories[$k]) ? (string)$categories[$k]['cat_description'] : "";
 
         $reg_form->addElement(new icms_form_elements_Label($title, $desc), false);
         foreach (array_keys($elements[$k]) as $i) {
@@ -156,7 +158,7 @@ function getUserForm(&$user, $profile = false, $action = false) {
     // Dynamic fields
     if (!$profile) {
         $profile_handler = icms_getModuleHandler('profile', basename(dirname(dirname(__FILE__))), 'profile');
-        $profile = $profile_handler->get($user->getVar('uid'));
+        $profile = $profile_handler->get((int)$user->getVar('uid'));
     }
     // Get fields
     $fields = $profile_handler->loadFields();
@@ -165,7 +167,7 @@ function getUserForm(&$user, $profile = false, $action = false) {
     $editable_fields = $gperm_handler->getItemIds('profile_edit', icms::$user->getGroups(), icms::$module->getVar('mid'));
 
     $email_tray = new icms_form_elements_Tray(_MD_PROFILE_EMAIL, '<br />');
-    if ($user->isNew() || icms::$user->isAdmin()) {
+    if ($user->isNew() || profile_userIsModuleAdmin()) {
         $elements[0][] = array('element' => new icms_form_elements_Text(_US_LOGIN_NAME, 'login_name', 25, 75, $user->getVar('login_name', 'e')), 'required' => 1);
         $weights[0][] = 0;
         $elements[0][] = array('element' => new icms_form_elements_Text(_US_NICKNAME, 'uname', 25, 75, $user->getVar('uname', 'e')), 'required' => 1);
@@ -185,7 +187,7 @@ function getUserForm(&$user, $profile = false, $action = false) {
 		$weights[0][] = 0;
     }
 
-    if ($icmsConfigAuth['auth_openid'] == 1) {
+    if (!empty($icmsConfigAuth['auth_openid'])) {
         $openid_tray = new icms_form_elements_Tray(_MD_PROFILE_OPENID, '<br />');
         $openid_tray->addElement(new icms_form_elements_Text('', 'openid', 30, 255, $user->getVar('openid')));
         $openid_checkbox = new icms_form_elements_Checkbox('', 'user_viewoid', $user->getVar('user_viewoid'));
@@ -195,7 +197,7 @@ function getUserForm(&$user, $profile = false, $action = false) {
         $weights[0][] = 0;
     }
 
-    if (icms::$user->isAdmin() && $user->getVar('uid') != icms::$user->getVar('uid')) {
+    if (profile_userIsModuleAdmin() && $user->getVar('uid') != icms::$user->getVar('uid')) {
         //If the user is an admin and is editing someone else
         $pwd_text = new icms_form_elements_Password('', 'password', 10, 32, "", false, ($icmsConfigUser['pass_level']?'password_adv':''));
         $pwd_text2 = new icms_form_elements_Password('', 'vpass', 10, 32);
@@ -239,7 +241,7 @@ function getUserForm(&$user, $profile = false, $action = false) {
         }
     }
 
-    if (icms::$user && icms::$user->isAdmin()) {
+    if (icms::$user && profile_userIsModuleAdmin()) {
 		icms_loadLanguageFile(basename(dirname(dirname(__FILE__))), 'admin');
         //If user has admin rights on groups
         include_once ICMS_ROOT_PATH."/modules/system/constants.php";
@@ -255,7 +257,7 @@ function getUserForm(&$user, $profile = false, $action = false) {
     foreach (array_keys($elements) as $k) {
         array_multisort($weights[$k], SORT_ASC, array_keys($elements[$k]), SORT_ASC, $elements[$k]);
         $title = isset($categories[$k]) ? $categories[$k]['cat_title'] : _MD_PROFILE_DEFAULT;
-        $desc = isset($categories[$k]) ? $categories[$k]['cat_description'] : "";
+        $desc = isset($categories[$k]) ? (string)$categories[$k]['cat_description'] : "";
         $form->addElement(new icms_form_elements_Label($title, $desc), false);
         foreach (array_keys($elements[$k]) as $i) {
             $form->addElement($elements[$k][$i]['element'], $elements[$k][$i]['required']);

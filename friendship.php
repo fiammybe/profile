@@ -33,20 +33,21 @@ if (isset($_POST['friendship_id'])) $clean_friendship_id = (int)$_POST['friendsh
 $valid_op = array ('del', '');
 
 $isAllowed = $profile_configs_handler->userCanAccessSection('friendship', $clean_uid);
-if (!$isAllowed || !icms::$module->config['enable_friendship']) redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+if (!$isAllowed || !icms::$module->config['enable_friendship']) redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 
 /* Only proceed if the supplied operation is a valid operation */
 if (in_array($clean_op, $valid_op, true)){
 	switch ($clean_op) {
 		case 'del':
 			$friendshipObj = $profile_friendship_handler->get($clean_friendship_id);
-			if (!$friendshipObj->userCanEditAndDelete()) redirect_header(icms_getPreviousPage('friendship.php?uid='.$clean_uid), 3, _NOPERM);
+			if (!$friendshipObj->userCanEditAndDelete()) redirect_header(profile_getPreviousPage('friendship.php?uid='.$clean_uid), 3, _NOPERM);
 
 			if (isset($_POST['confirm'])) {
 				if (!icms::$security->check()) {
-					redirect_header(icms_getPreviousPage('friendship.php?uid='.$clean_uid), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
+					redirect_header(profile_getPreviousPage('friendship.php?uid='.$clean_uid), 3, _MD_PROFILE_SECURITY_CHECK_FAILED . implode('<br />', icms::$security->getErrors()));
 				}
 			}
+			$_REQUEST['friendship_id'] = $clean_friendship_id; // delete the object that was checked
 			$controller = new icms_ipf_Controller($profile_friendship_handler);
 			$controller->handleObjectDeletionFromUserSide();
 

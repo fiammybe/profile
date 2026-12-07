@@ -74,10 +74,10 @@ if (icms::$module->config['index_real_name'] == 'real' && trim($thisUser->getVar
 // check whether icms::$user is allowed to view profile of thisUser
 if (!is_object(icms::$user)) {
 	if (array_intersect($thisUser->getGroups(), icms::$module->config['view_group_'.ICMS_GROUP_ANONYMOUS]) != $thisUser->getGroups())
-		redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+		redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 } elseif (!icms::$user->isAdmin(0)) {
 	if (array_intersect($thisUser->getGroups(), icms::$module->config['view_group_'.ICMS_GROUP_USERS]) != $thisUser->getGroups())
-		redirect_header(icms_getPreviousPage('index.php'), 3, _NOPERM);
+		redirect_header(profile_getPreviousPage('index.php'), 3, _NOPERM);
 }
 
 icms_loadLanguageFile('core', 'user');

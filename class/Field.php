@@ -15,6 +15,8 @@
 
 defined('ICMS_ROOT_PATH') or die('ICMS root path not defined');
 
+include_once dirname(dirname(__FILE__)).'/include/functions.php';
+
 class mod_profile_Field extends icms_ipf_Object {
 	/**
 	 * Constructor
@@ -87,7 +89,7 @@ class mod_profile_Field extends icms_ipf_Object {
 		}
 		switch ($this->getVar('field_type')) {
 			case "autotext":
-				$element = new icms_form_elements_Label($caption, $value);
+				$element = new icms_form_elements_Label($caption, (string)$value);
 				break;
 			case "textarea":
 				$element = new icms_form_elements_Textarea($caption, $name, $value, 4, 30);
@@ -168,7 +170,7 @@ class mod_profile_Field extends icms_ipf_Object {
 				}
 				break;
 			case "openid":
-				if ($icmsConfigAuth['auth_openid'] != 1) {$element = NULL; break;}
+				if (empty($icmsConfigAuth['auth_openid'])) {$element = NULL; break;}
 				$element = new icms_form_elements_Text($caption, $name, 35, $this->getVar('field_maxlength'), $value);
 				break;
 			case "textbox":
@@ -269,11 +271,11 @@ class mod_profile_Field extends icms_ipf_Object {
 				return $value.'&nbsp;<a href="http://maps.google.com/?q='.$value.'" target="_blank" ><img src="'.ICMS_URL.'/modules/'.basename(dirname(dirname(__FILE__))).'/images/mapsgoogle.gif" alt="" /></a>';
 			case "email":
 				if ($value == "") return '';
-				if ($user->getVar('user_viewemail') || (is_object(icms::$user) && (icms::$user->isAdmin() || icms::$user->getVar('uid') == $user->getVar('uid')))) return '<a href="mailto:'.$value.'">'.$value.'</a>';
+				if ($user->getVar('user_viewemail') || (is_object(icms::$user) && (profile_userIsModuleAdmin() || icms::$user->getVar('uid') == $user->getVar('uid')))) return '<a href="mailto:'.$value.'">'.$value.'</a>';
 				return '';
 			case "openid":
 				if ($value == "") return '';
-				if ($icmsConfigAuth['auth_openid'] == 1 && ($user->getVar('user_viewoid') || (is_object(icms::$user) && (icms::$user->isAdmin() || icms::$user->getVar('uid') == $user->getVar('uid'))))) return $value;
+				if (!empty($icmsConfigAuth['auth_openid']) && ($user->getVar('user_viewoid') || (is_object(icms::$user) && (profile_userIsModuleAdmin() || icms::$user->getVar('uid') == $user->getVar('uid'))))) return $value;
 				return '';
 			case "textbox":
 			case "theme":

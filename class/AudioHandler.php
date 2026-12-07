@@ -123,8 +123,9 @@ class mod_profile_AudioHandler extends icms_ipf_Handler {
 	 * @return bool true
 	 */
 	protected function afterDelete(&$obj) {
-		$url = $obj->getVar('url');
-		if (!empty($url)) @unlink($this->getImagePath().$url);
+		// never allow a path in the stored file name: only delete files inside the upload directory
+		$url = basename((string)$obj->getVar('url', 'n'));
+		if ($url !== '' && $url !== '.' && $url !== '..' && is_file($this->getImagePath().$url)) @unlink($this->getImagePath().$url);
 
 		return true;
 	}
